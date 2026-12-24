@@ -67,8 +67,11 @@ public class ExampleMod implements ClientModInitializer {
     private static boolean hitThisFall;
     private static boolean pearlReturnSlot = true;
     private static final double AIR_RANGE = 3.6;
+    private static final double MIN_AIM_HORIZ_DIST = 0.55;
     private static final float MAX_STEP_YAW = 18.0F;
     private static final float MAX_STEP_PITCH = 12.0F;
+    private static final float LOCK_MAX_STEP_YAW = 26.0F;
+    private static final float LOCK_MAX_STEP_PITCH = 16.0F;
 
     @Override
     public void onInitializeClient() {
@@ -187,63 +190,57 @@ public class ExampleMod implements ClientModInitializer {
 
         if (target == null) return;
 
-        Vec3 aimPoint = target.getBoundingBox().getCenter();
+        AABB box = target.getBoundingBox();
+        Vec3 aimPoint = new Vec3(
+                (box.minX + box.maxX) * 0.5,
+                Mth.lerp(0.55, box.minY, box.maxY),
+                (box.minZ + box.maxZ) * 0.5
+        );
 
         if (airMode == AirMode.LOCK_HIT) {
-            instantLookAt(player, aimPoint);
+            smoothLockAt(player, aimPoint, 0.55F, LOCK_MAX_STEP_YAW, LOCK_MAX_STEP_PITCH);
         }
 
         if (player.onGround() || hitThisFall || airCooldown > 0
                 || player.getAttackStrengthScale(0.5F) < 0.88F || !canAirStrike(player)) return;
 
         if (airMode == AirMode.SNAP) {
-            snapLookAt(player, aimPoint, 0.45F);
+            smoothLockAt(player, aimPoint, 0.45F, MAX_STEP_YAW, MAX_STEP_PITCH);
         } else if (airMode == AirMode.MATRIX_SNAP) {
-            snapLookAt(player, aimPoint, 0.25F);
+            smoothLockAt(player, aimPoint, 0.25F, MAX_STEP_YAW, MAX_STEP_PITCH);
         }
 
         if (player.isSprinting()) player.setSprinting(false);
         client.gameMode.attack(player, target);
         player.swing(InteractionHand.MAIN_HAND);
-        blockSprintAfterHit(client, player, 6);
+        blockSprintAfterHit(client, player, 8);
         hitThisFall = true;
         airCooldown = weaponCooldown(player.getMainHandItem());
     }
 
-    private static void instantLookAt(Player player, Vec3 targetPos) {
+    private static void smoothLockAt(Player player, Vec3 targetPos, float factor, float maxYawStep, float maxPitchStep) {
         Vec3 eyePos = player.getEyePosition(1.0F);
         double dx = targetPos.x - eyePos.x;
         double dy = targetPos.y - eyePos.y;
         double dz = targetPos.z - eyePos.z;
         double horiz = Math.sqrt(dx * dx + dz * dz);
 
-        float targetYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
-        float targetPitch = Mth.clamp((float) (-Math.toDegrees(Math.atan2(dy, horiz))), -90.0F, 90.0F);
-
-        player.setYRot(targetYaw);
-        player.setXRot(targetPitch);
-        player.yRotO = targetYaw;
-        player.xRotO = targetPitch;
-    }
-
-    private static void snapLookAt(Player player, Vec3 targetPos, float factor) {
-        Vec3 eyePos = player.getEyePosition(1.0F);
-        double dx = targetPos.x - eyePos.x;
-        double dy = targetPos.y - eyePos.y;
-        double dz = targetPos.z - eyePos.z;
-        double horiz = Math.sqrt(dx * dx + dz * dz);
+        // Если зашли вплотную внутрь цели, не дёргаем yaw/pitch на 180°
+        if (horiz < MIN_AIM_HORIZ_DIST) return;
 
         float targetYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
-        float targetPitch = (float) (-Math.toDegrees(Math.atan2(dy, horiz)));
+        float targetPitch = Mth.clamp((float) (-Math.toDegrees(Math.atan2(dy, horiz))), -85.0F, 85.0F);
 
         float yawDiff = Mth.wrapDegrees(targetYaw - player.getYRot());
         float pitchDiff = Mth.wrapDegrees(targetPitch - player.getXRot());
 
-        float yawStep = Mth.clamp(yawDiff * factor, -MAX_STEP_YAW, MAX_STEP_YAW);
-        float pitchStep = Mth.clamp(pitchDiff * factor, -MAX_STEP_PITCH, MAX_STEP_PITCH);
+        if (Math.abs(yawDiff) < 0.35F && Math.abs(pitchDiff) < 0.35F) return;
+
+        float yawStep = Mth.clamp(yawDiff * factor, -maxYawStep, maxYawStep);
+        float pitchStep = Mth.clamp(pitchDiff * factor, -maxPitchStep, maxPitchStep);
 
         player.setYRot(player.getYRot() + yawStep);
-        player.setXRot(Mth.clamp(player.getXRot() + pitchStep, -90.0F, 90.0F));
+        player.setXRot(Mth.clamp(player.getXRot() + pitchStep, -89.0F, 89.0F));
     }
 
     private static boolean isTargetInView(Minecraft client, Player player, LivingEntity target) {
