@@ -18,46 +18,4 @@
     "minecraft": "~1.21.11",
     "java": ">=21"
   }
-}{
-  "schemaVersion": 1,
-  "id": "silenthud",
-  "version": "${version}",
-  "name": "SilentHUD",
-  "environment": "client",
-  "entrypoints": {
-    "client": [
-      "com.example.ExampleMod"
-    ]
-  },
-  "mixins": [
-    "silenthud.mixins.json"
-  ]
-}{
-  "schemaVersion": 1,
-  "id": "silenthud",
-  "version": "${version}",
-  "name": "SilentHUD",
-  "environment": "client",
-  "entrypoints": {
-    "client": [
-      "com.example.ExampleMod"
-    ]
-  },
-  "mixins": [
-    "silenthud.mixins.json"
-  ]
-}{
-  "schemaVersion": 1,
-  "id": "<modid>",
-  "version": "${version}",
-  "name": "SILENT",
-  "environment": "client",
-  "entrypoints": {
-    "client": [
-      "com.example.ExampleMod"
-    ]
-  },
-  "mixins": [
-    "<modid>.mixins.json"
-  ]
 }
