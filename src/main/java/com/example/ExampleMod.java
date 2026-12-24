@@ -52,7 +52,7 @@ public class ExampleMod implements ClientModInitializer {
 
     private enum SwapMode { TALISMAN_TO_SPHERE, TALISMAN_TO_TALISMAN, SPHERE_TO_SPHERE }
 
-    private enum AirMode { MATRIX, SNAP, MATRIX_SNAP }
+    private enum AirMode { MATRIX, SNAP, MATRIX_SNAP, LOCK_HIT }
 
     private static final Map<Bind, KeyMapping> KEYS = new EnumMap<>(Bind.class);
     private static KeyMapping menuKey;
@@ -151,16 +151,25 @@ public class ExampleMod implements ClientModInitializer {
                 entity -> entity.isAlive() && entity != player
                         && entity.distanceToSqr(player) <= rangeSq
                         && player.hasLineOfSight(entity)
-                        && (airMode == AirMode.SNAP || isTargetInView(client, player, entity)))
+                        && (airMode == AirMode.SNAP || airMode == AirMode.LOCK_HIT || isTargetInView(client, player, entity)))
                 .stream().min(Comparator.comparingDouble(entity -> entity.distanceToSqr(player))).orElse(null);
 
-        if (target == null || player.onGround() || hitThisFall || airCooldown > 0
+        if (target == null) return;
+
+        // В режиме LOCK_HIT камера всегда держится на цели, пока активен Air Helper
+        if (airMode == AirMode.LOCK_HIT) {
+            snapLookAt(player, target.getBoundingBox().getCenter(), 1.0F);
+        }
+
+        if (player.onGround() || hitThisFall || airCooldown > 0
                 || player.getAttackStrengthScale(0.5F) < 0.88F || !canAirStrike(player)) return;
 
         if (airMode == AirMode.SNAP) {
             snapLookAt(player, target.getBoundingBox().getCenter(), 0.85F);
         } else if (airMode == AirMode.MATRIX_SNAP) {
             snapLookAt(player, target.getBoundingBox().getCenter(), 0.45F);
+        } else if (airMode == AirMode.LOCK_HIT) {
+            snapLookAt(player, target.getBoundingBox().getCenter(), 1.0F);
         }
 
         if (player.isSprinting()) player.setSprinting(false);
@@ -474,6 +483,7 @@ public class ExampleMod implements ClientModInitializer {
                 case MATRIX -> "Matrix";
                 case SNAP -> "Snap";
                 case MATRIX_SNAP -> "Matrix + Snap";
+                case LOCK_HIT -> "Lock + Hit";
             };
         }
 
