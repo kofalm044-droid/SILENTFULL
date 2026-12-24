@@ -1,3 +1,387 @@
+package com.example.client;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import org.lwjgl.glfw.GLFW;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Properties;
+
+public class ExampleModClient implements ClientModInitializer {
+    private enum Bind {
+        MENU("Меню", GLFW.GLFW_KEY_RIGHT_SHIFT),
+        AIR_HELPER("Air Helper", GLFW.GLFW_KEY_H),
+        AUTO_SWAP("AutoSwap", GLFW.GLFW_KEY_R),
+        PEARL("Перл", GLFW.GLFW_KEY_GRAVE_ACCENT),
+        TRAP("Трапка", GLFW.GLFW_KEY_Z),
+        DESOR("Дезориент", GLFW.GLFW_KEY_X),
+        PLAST("Пласт", GLFW.GLFW_KEY_C),
+        EXTRA("FT Extra", GLFW.GLFW_KEY_B);
+
+        final String title;
+        int key;
+        Bind(String title, int key) { this.title = title; this.key = key; }
+    }
+
+    private enum SwapMode {
+        TALISMAN_SPHERE("Талисман <-> Сфера"),
+        TALISMAN_TALISMAN("Талисман <-> Талисман"),
+        SPHERE_SPHERE("Сфера <-> Сфера");
+        final String title;
+        SwapMode(String title) { this.title = title; }
+    }
+
+    private static final Map<Bind, KeyMapping> KEY_MAPPINGS = new EnumMap<>(Bind.class);
+    private static final Map<Bind, Boolean> WAS_DOWN = new EnumMap<>(Bind.class);
+    private static final Path CONFIG = FabricLoader.getInstance().getConfigDir().resolve("silent-minimal.properties");
+
+    private static SwapMode swapMode = SwapMode.TALISMAN_SPHERE;
+    private static boolean airHelperEnabled;
+    private static boolean pearlReturnSlot = true;
+    private static boolean trapEnabled = true;
+    private static boolean desorEnabled = true;
+    private static boolean plastEnabled = true;
+    private static boolean extraEnabled = true;
+    private static int airCooldown;
+    private static boolean airHitThisFall;
+    private static Bind listening;
+
+    @Override
+    public void onInitializeClient() {
+        for (Bind bind : Bind.values()) {
+            KeyMapping mapping = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+                    "key.silent." + bind.name().toLowerCase(Locale.ROOT),
+                    InputConstants.Type.KEYSYM, bind.key, KeyMapping.Category.MISC));
+            KEY_MAPPINGS.put(bind, mapping);
+            WAS_DOWN.put(bind, false);
+        }
+        loadConfig();
+        saveConfig();
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (client.screen != null) return;
+
+            if (triggered(client, Bind.MENU) && client.screen == null) {
+                client.setScreen(new BindMenuScreen());
+            }
+            if (triggered(client, Bind.AIR_HELPER)) {
+                airHelperEnabled = !airHelperEnabled;
+                resetAirHelper();
+                message(client, "Air Helper: " + (airHelperEnabled ? "ON" : "OFF"));
+                saveConfig();
+            }
+            if (triggered(client, Bind.AUTO_SWAP)) performAutoSwap(client);
+            if (triggered(client, Bind.PEARL)) usePearl(client);
+            if (triggered(client, Bind.TRAP) && trapEnabled) useFunTimeItem(client, "трап", "trap", "огнебор");
+            if (triggered(client, Bind.DESOR) && desorEnabled) useFunTimeItem(client, "дез", "дезориент", "disorient");
+            if (triggered(client, Bind.PLAST) && plastEnabled) useFunTimeItem(client, "пласт", "plast", "блок");
+            if (triggered(client, Bind.EXTRA) && extraEnabled) useFunTimeItem(client, "аура", "пыль", "стан", "взрыв");
+
+            if (client.player == null || client.level == null) {
+                resetAirHelper();
+                return;
+            }
+            if (airHelperEnabled) tickAirHelper(client, client.player);
+        });
+    }
+
+    private static boolean triggered(Minecraft client, Bind bind) {
+        long window = client.getWindow().handle();
+        KeyMapping mapping = KEY_MAPPINGS.get(bind);
+        boolean down = (mapping != null && mapping.isDown()) ||
+                (bind.key > 0 && GLFW.glfwGetKey(window, bind.key) == GLFW.GLFW_PRESS);
+        boolean was = WAS_DOWN.getOrDefault(bind, false);
+        WAS_DOWN.put(bind, down);
+        if (mapping != null) while (mapping.consumeClick()) { }
+        return down && !was;
+    }
+
+    private static void resetAirHelper() {
+        airCooldown = 0;
+        airHitThisFall = false;
+    }
+
+    private static void tickAirHelper(Minecraft client, Player player) {
+        if (airCooldown > 0) airCooldown--;
+        if (player.onGround()) airHitThisFall = false;
+        if (client.level == null || client.gameMode == null || client.screen != null) return;
+
+        double range = 3.6;
+        LivingEntity target = client.level.getEntitiesOfClass(
+                LivingEntity.class,
+                player.getBoundingBox().inflate(range),
+                entity -> entity.isAlive() && entity != player &&
+                        entity.distanceToSqr(player) <= range * range && player.hasLineOfSight(entity)
+        ).stream().min(Comparator.comparingDouble(entity -> entity.distanceToSqr(player))).orElse(null);
+
+        if (target == null || player.onGround() || airHitThisFall || airCooldown > 0 ||
+                player.getAttackStrengthScale(0.5F) < 0.88F || !canAirStrike(player)) return;
+
+        if (player.isSprinting()) player.setSprinting(false);
+        client.gameMode.attack(player, target);
+        player.swing(InteractionHand.MAIN_HAND);
+        airHitThisFall = true;
+        airCooldown = weaponCooldown(player.getMainHandItem());
+    }
+
+    private static boolean canAirStrike(Player player) {
+        return !player.isInWater() && !player.isInLava() && !player.onClimbable() &&
+                !player.isPassenger() && !player.isFallFlying() &&
+                !player.hasEffect(MobEffects.BLINDNESS) &&
+                player.getDeltaMovement().y < -0.02 && player.fallDistance > 0.0F;
+    }
+
+    private static int weaponCooldown(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return 4;
+        String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath().toLowerCase(Locale.ROOT);
+        if (id.endsWith("_axe")) return 12;
+        if (id.endsWith("_sword")) return 7;
+        if (id.endsWith("_pickaxe") || id.endsWith("_shovel")) return 11;
+        return 6;
+    }
+
+    private static void performAutoSwap(Minecraft client) {
+        if (client.player == null || client.gameMode == null) return;
+        ItemStack offhand = client.player.getOffhandItem();
+        boolean offTalisman = isTalisman(offhand);
+        boolean offSphere = isSphere(offhand);
+        int slot = switch (swapMode) {
+            case TALISMAN_SPHERE -> offTalisman
+                    ? findSwapItem(client, true, false, offhand)
+                    : findSwapItem(client, false, true, offhand);
+            case TALISMAN_TALISMAN -> findSwapItem(client, false, true, offhand);
+            case SPHERE_SPHERE -> findSwapItem(client, true, false, offhand);
+        };
+        if (slot < 0) slot = findSwapItem(client, !offSphere, offTalisman, offhand);
+        if (slot < 0) { message(client, "AutoSwap: предмет не найден"); return; }
+        int menuSlot = slot < 9 ? slot + 36 : slot;
+        client.gameMode.handleInventoryMouseClick(client.player.inventoryMenu.containerId,
+                menuSlot, 40, ClickType.SWAP, client.player);
+        message(client, "AutoSwap: " + client.player.getOffhandItem().getHoverName().getString());
+    }
+
+    private static int findSwapItem(Minecraft client, boolean sphere, boolean talisman, ItemStack exclude) {
+        for (int i = 0; i < 36; i++) {
+            ItemStack stack = client.player.getInventory().getItem(i);
+            if (stack.isEmpty() || ItemStack.isSameItemSameComponents(stack, exclude)) continue;
+            if (sphere && isSphere(stack)) return i;
+            if (talisman && isTalisman(stack)) return i;
+        }
+        return -1;
+    }
+
+    private static boolean isTalisman(ItemStack stack) {
+        if (stack.isEmpty()) return false;
+        String name = stack.getHoverName().getString().toLowerCase(Locale.ROOT);
+        return name.contains("талисман") || name.contains("talisman") || name.contains("талик");
+    }
+
+    private static boolean isSphere(ItemStack stack) {
+        if (stack.isEmpty()) return false;
+        String name = stack.getHoverName().getString().toLowerCase(Locale.ROOT);
+        return name.contains("сфер") || name.contains("sphere") || name.contains("орб");
+    }
+
+    private static void usePearl(Minecraft client) {
+        if (client.player == null || client.gameMode == null) return;
+        int previous = client.player.getInventory().getSelectedSlot();
+        for (int i = 0; i < 9; i++) {
+            if (client.player.getInventory().getItem(i).is(Items.ENDER_PEARL)) {
+                client.player.getInventory().setSelectedSlot(i);
+                client.gameMode.useItem(client.player, InteractionHand.MAIN_HAND);
+                if (pearlReturnSlot) client.player.getInventory().setSelectedSlot(previous);
+                return;
+            }
+        }
+        int inventorySlot = -1;
+        for (int i = 9; i < 36; i++) {
+            if (client.player.getInventory().getItem(i).is(Items.ENDER_PEARL)) { inventorySlot = i; break; }
+        }
+        if (inventorySlot < 0) { message(client, "Перл не найден"); return; }
+        client.gameMode.handleInventoryMouseClick(client.player.inventoryMenu.containerId,
+                inventorySlot, previous, ClickType.SWAP, client.player);
+        client.player.getInventory().setSelectedSlot(previous);
+        client.gameMode.useItem(client.player, InteractionHand.MAIN_HAND);
+        if (pearlReturnSlot) {
+            client.gameMode.handleInventoryMouseClick(client.player.inventoryMenu.containerId,
+                    inventorySlot, previous, ClickType.SWAP, client.player);
+            client.player.getInventory().setSelectedSlot(previous);
+        }
+    }
+
+    private static void useFunTimeItem(Minecraft client, String... keywords) {
+        if (client.player == null || client.gameMode == null) return;
+        for (int slot = 0; slot < 9; slot++) {
+            ItemStack stack = client.player.getInventory().getItem(slot);
+            if (stack.isEmpty()) continue;
+            String name = stack.getHoverName().getString().toLowerCase(Locale.ROOT);
+            for (String keyword : keywords) {
+                if (name.contains(keyword.toLowerCase(Locale.ROOT))) {
+                    client.player.getInventory().setSelectedSlot(slot);
+                    client.gameMode.useItem(client.player, InteractionHand.MAIN_HAND);
+                    return;
+                }
+            }
+        }
+        message(client, "Предмет FunTime не найден в хотбаре");
+    }
+
+    private static void message(Minecraft client, String text) {
+        if (client.player != null) client.player.displayClientMessage(Component.literal(text), true);
+    }
+
+    private static void loadConfig() {
+        if (!Files.exists(CONFIG)) return;
+        Properties p = new Properties();
+        try (InputStream in = Files.newInputStream(CONFIG)) {
+            p.load(in);
+            swapMode = SwapMode.valueOf(p.getProperty("swapMode", swapMode.name()));
+            airHelperEnabled = Boolean.parseBoolean(p.getProperty("airHelper", "false"));
+            pearlReturnSlot = Boolean.parseBoolean(p.getProperty("pearlReturn", "true"));
+            trapEnabled = Boolean.parseBoolean(p.getProperty("trap", "true"));
+            desorEnabled = Boolean.parseBoolean(p.getProperty("desor", "true"));
+            plastEnabled = Boolean.parseBoolean(p.getProperty("plast", "true"));
+            extraEnabled = Boolean.parseBoolean(p.getProperty("extra", "true"));
+            for (Bind bind : Bind.values()) {
+                bind.key = Integer.parseInt(p.getProperty("bind." + bind.name(), Integer.toString(bind.key)));
+                KeyMapping mapping = KEY_MAPPINGS.get(bind);
+                if (mapping != null) mapping.setKey(InputConstants.Type.KEYSYM.getOrCreate(bind.key));
+            }
+        } catch (Exception e) {
+            System.err.println("[SILENT] Config load error: " + e.getMessage());
+        }
+    }
+
+    private static void saveConfig() {
+        Properties p = new Properties();
+        p.setProperty("swapMode", swapMode.name());
+        p.setProperty("airHelper", Boolean.toString(airHelperEnabled));
+        p.setProperty("pearlReturn", Boolean.toString(pearlReturnSlot));
+        p.setProperty("trap", Boolean.toString(trapEnabled));
+        p.setProperty("desor", Boolean.toString(desorEnabled));
+        p.setProperty("plast", Boolean.toString(plastEnabled));
+        p.setProperty("extra", Boolean.toString(extraEnabled));
+        for (Bind bind : Bind.values()) p.setProperty("bind." + bind.name(), Integer.toString(bind.key));
+        try {
+            Files.createDirectories(CONFIG.getParent());
+            try (OutputStream out = Files.newOutputStream(CONFIG)) { p.store(out, "SILENT minimal settings"); }
+        } catch (IOException e) {
+            System.err.println("[SILENT] Config save error: " + e.getMessage());
+        }
+    }
+
+    private static String keyName(int key) {
+        if (key == GLFW.GLFW_KEY_RIGHT_SHIFT) return "RSHIFT";
+        if (key == GLFW.GLFW_KEY_GRAVE_ACCENT) return "Ё / `";
+        String name = GLFW.glfwGetKeyName(key, 0);
+        return name == null ? "KEY " + key : name.toUpperCase(Locale.ROOT);
+    }
+
+    private static class BindMenuScreen extends Screen {
+        private static final int ROW_H = 23;
+        private static final int PANEL_W = 300;
+        private static final int PANEL_H = 300;
+        private BindMenuScreen() { super(Component.literal("SILENT Binds")); }
+
+        @Override
+        public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            g.fill(0, 0, width, height, 0x99000000);
+            int left = (width - PANEL_W) / 2;
+            int top = (height - PANEL_H) / 2;
+            g.fill(left, top, left + PANEL_W, top + PANEL_H, 0xF0181818);
+            g.fill(left, top, left + PANEL_W, top + 2, 0xFFFFFFFF);
+            g.drawString(font, "SILENT | BINDS", left + 14, top + 12, 0xFFFFFFFF, false);
+            g.drawString(font, "Нажми на строку, затем нужную клавишу", left + 14, top + 29, 0xFFAAAAAA, false);
+
+            int y = top + 53;
+            for (Bind bind : Bind.values()) {
+                boolean selected = listening == bind;
+                int color = selected ? 0xFF3D3D3D : (mouseX >= left + 10 && mouseX <= left + PANEL_W - 10 && mouseY >= y && mouseY <= y + ROW_H - 2 ? 0xFF303030 : 0xFF242424);
+                g.fill(left + 10, y, left + PANEL_W - 10, y + ROW_H - 2, color);
+                g.drawString(font, bind.title, left + 18, y + 7, 0xFFFFFFFF, false);
+                String value = selected ? "НАЖМИ КЛАВИШУ..." : keyName(bind.key);
+                g.drawString(font, value, left + PANEL_W - 18 - font.width(value), y + 7, selected ? 0xFFFFFF55 : 0xFFBBBBBB, false);
+                y += ROW_H;
+            }
+            int modeY = top + 53 + Bind.values().length * ROW_H + 2;
+            g.fill(left + 10, modeY, left + PANEL_W - 10, modeY + 25, 0xFF292929);
+            g.drawString(font, "AutoSwap режим: " + swapMode.title, left + 18, modeY + 8, 0xFFFFFFFF, false);
+            g.drawCenteredString(font, "ЛКМ — сменить режим | ESC — закрыть", width / 2, top + PANEL_H - 17, 0xFFAAAAAA);
+            super.render(g, mouseX, mouseY, partialTick);
+        }
+
+        @Override
+        public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+            if (event.button() != 0) return super.mouseClicked(event, doubleClick);
+            int left = (width - PANEL_W) / 2;
+            int top = (height - PANEL_H) / 2;
+            int y = top + 53;
+            for (Bind bind : Bind.values()) {
+                if (event.x() >= left + 10 && event.x() <= left + PANEL_W - 10 && event.y() >= y && event.y() <= y + ROW_H - 2) {
+                    listening = bind;
+                    return true;
+                }
+                y += ROW_H;
+            }
+            int modeY = top + 53 + Bind.values().length * ROW_H + 2;
+            if (event.x() >= left + 10 && event.x() <= left + PANEL_W - 10 && event.y() >= modeY && event.y() <= modeY + 25) {
+                SwapMode[] values = SwapMode.values();
+                swapMode = values[(swapMode.ordinal() + 1) % values.length];
+                saveConfig();
+                return true;
+            }
+            return true;
+        }
+
+        @Override
+        public boolean keyPressed(KeyEvent event) {
+            if (listening != null) {
+                if (event.key() != GLFW.GLFW_KEY_ESCAPE) {
+                    listening.key = event.key();
+                    KeyMapping mapping = KEY_MAPPINGS.get(listening);
+                    if (mapping != null) mapping.setKey(InputConstants.Type.KEYSYM.getOrCreate(event.key()));
+                    saveConfig();
+                }
+                listening = null;
+                return true;
+            }
+            if (event.key() == GLFW.GLFW_KEY_ESCAPE) { onClose(); return true; }
+            return super.keyPressed(event);
+        }
+
+        @Override
+        public void onClose() {
+            listening = null;
+            saveConfig();
+            Minecraft.getInstance().setScreen(null);
+        }
+    }
+}
 package com.example;
 
 import com.mojang.blaze3d.platform.InputConstants;
