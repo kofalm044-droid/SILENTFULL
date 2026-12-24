@@ -18,7 +18,7 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffect;
@@ -156,8 +156,8 @@ public class ExampleMod implements ClientModInitializer {
 		HUD_PARTS.put("Target", new HudPart(-1, -1));
 	}
 	private static HudPart hudPart(String id) { return HUD_PARTS.get(id); }
-	private static void beginHudScale(GuiGraphics g, HudPart p) { g.pose().pushPose(); g.pose().translate(p.x, p.y, 0); g.pose().scale(p.scale, p.scale, 1); g.pose().translate(-p.x, -p.y, 0); }
-	private static void endHudScale(GuiGraphics g) { g.pose().popPose(); }
+	private static void beginHudScale(GuiGraphics g, HudPart p) { g.pose().pushMatrix(); g.pose().translate(p.x, p.y); g.pose().scale(p.scale, p.scale); g.pose().translate(-p.x, -p.y); }
+	private static void endHudScale(GuiGraphics g) { g.pose().popMatrix(); }
 
 	private static final Map<BindSlot, KeyMapping> keyMappings = new HashMap<>();
 	private static final Map<BindSlot, Boolean> prevPressed = new HashMap<>();
@@ -681,7 +681,7 @@ public class ExampleMod implements ClientModInitializer {
 			String duration = formatDuration(effect.getDuration());
 
 			graphics.fill(part.x + 7, y + 7, part.x + 31, y + 31, withAlpha(activeTheme.glassInner, eased));
-			ResourceLocation iconTexture = ResourceLocation.fromNamespaceAndPath("minecraft", "textures/mob_effect/" + rawName + ".png");
+			Identifier iconTexture = Identifier.fromNamespaceAndPath("minecraft", "textures/mob_effect/" + rawName + ".png");
 			graphics.blit(iconTexture, part.x + 10, y + 10, 0, 0, 18, 18, 18, 18);
 			graphics.drawString(client.font, trimToWidth(client.font, title, 96), part.x + 38, y + 7, withAlpha(TEXT_PRIMARY, eased), true);
 			graphics.drawString(client.font, duration, part.x + 38, y + 20, withAlpha(TEXT_MUTED, eased), false);
