@@ -178,35 +178,52 @@ public class ExampleMod implements ClientModInitializer {
     private static void autoSwap(Minecraft client) {
         if (client.player == null || client.gameMode == null) return;
         ItemStack offhand = client.player.getOffhandItem();
-        boolean offTalisman = isTalisman(offhand);
-        boolean offSphere = isSphere(offhand);
-        int target = switch (swapMode) {
-            case TALISMAN_TO_SPHERE -> offTalisman
-                    ? findSlot(client, true, false, offhand)
-                    : findSlot(client, false, true, offhand);
-            case TALISMAN_TO_TALISMAN -> findSlot(client, false, true, offhand);
-            case SPHERE_TO_SPHERE -> findSlot(client, true, false, offhand);
-        };
-        if (target < 0) target = findSlot(client, !offSphere, offTalisman, offhand);
+        boolean wantSphere;
+        boolean wantTalisman;
+
+        switch (swapMode) {
+            case TALISMAN_TO_SPHERE -> {
+                // Alternate between a talisman and a sphere, based on the current offhand item.
+                if (isTalisman(offhand)) {
+                    wantSphere = true;
+                    wantTalisman = false;
+                } else {
+                    wantSphere = false;
+                    wantTalisman = true;
+                }
+            }
+            case TALISMAN_TO_TALISMAN -> {
+                wantSphere = false;
+                wantTalisman = true;
+            }
+            case SPHERE_TO_SPHERE -> {
+                wantSphere = true;
+                wantTalisman = false;
+            }
+            default -> { return; }
+        }
+
+        int target = findSlot(client, wantSphere, wantTalisman, offhand);
         if (target < 0) {
-            action(client, "AutoSwap: талисман/сфера не найдены");
+            action(client, wantSphere
+                    ? "AutoSwap: сфера не найдена в инвентаре"
+                    : "AutoSwap: талисман не найден в инвентаре");
             return;
         }
+
         int syncSlot = target < 9 ? target + 36 : target;
         client.gameMode.handleInventoryMouseClick(client.player.inventoryMenu.containerId,
                 syncSlot, 40, ClickType.SWAP, client.player);
     }
 
     private static int findSlot(Minecraft client, boolean preferSphere, boolean preferTalisman, ItemStack exclude) {
-        int fallback = -1;
         for (int i = 0; i < 36; i++) {
             ItemStack stack = client.player.getInventory().getItem(i);
             if (stack.isEmpty() || ItemStack.isSameItemSameComponents(stack, exclude)) continue;
             if (preferSphere && isSphere(stack)) return i;
             if (preferTalisman && isTalisman(stack)) return i;
-            if (fallback < 0 && (isSphere(stack) || isTalisman(stack))) fallback = i;
         }
-        return fallback;
+        return -1;
     }
 
     private static boolean isTalisman(ItemStack stack) {
@@ -280,6 +297,7 @@ public class ExampleMod implements ClientModInitializer {
     private static final class BindScreen extends Screen {
         private Bind waitingFor;
         private final Map<Bind, Button> bindButtons = new EnumMap<>(Bind.class);
+        private Button swapModeButton;
 
         private BindScreen() {
             super(Component.literal("UtilityMod — бинды"));
@@ -290,10 +308,16 @@ public class ExampleMod implements ClientModInitializer {
             bindButtons.clear();
             int panelWidth = 310;
             int rowHeight = 25;
-            int panelHeight = 48 + Bind.values().length * rowHeight + 34;
+            int panelHeight = 82 + Bind.values().length * rowHeight + 34;
             int left = (this.width - panelWidth) / 2;
             int top = (this.height - panelHeight) / 2;
-            int y = top + 38;
+            swapModeButton = addRenderableWidget(Button.builder(
+                    Component.literal(swapModeName()), button -> {
+                        swapMode = SwapMode.values()[(swapMode.ordinal() + 1) % SwapMode.values().length];
+                        button.setMessage(Component.literal(swapModeName()));
+                    }).bounds(left + 12, top + 35, panelWidth - 24, 21).build());
+
+            int y = top + 63;
 
             for (Bind bind : Bind.values()) {
                 final Bind selected = bind;
@@ -330,12 +354,13 @@ public class ExampleMod implements ClientModInitializer {
         public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
             this.renderBackground(graphics, mouseX, mouseY, partialTick);
             int panelWidth = 310;
-            int panelHeight = 48 + Bind.values().length * 25 + 34;
+            int panelHeight = 82 + Bind.values().length * 25 + 34;
             int left = (this.width - panelWidth) / 2;
             int top = (this.height - panelHeight) / 2;
             graphics.fill(left, top, left + panelWidth, top + panelHeight, 0xF0181818);
             graphics.fill(left, top, left + panelWidth, top + 2, 0xFFFFFFFF);
             graphics.drawCenteredString(this.font, "UTILITY MOD  /  KEYBINDS", this.width / 2, top + 12, 0xFFFFFFFF);
+            graphics.drawCenteredString(this.font, "AUTOSWAP MODE", this.width / 2, top + 25, 0xFFB8B8B8);
             graphics.drawCenteredString(this.font, waitingFor == null
                     ? "Нажми на клавишу справа, чтобы изменить бинт"
                     : "Нажми новую клавишу (ESC — отмена)", this.width / 2, top + panelHeight - 43, 0xFFB8B8B8);
@@ -373,6 +398,14 @@ public class ExampleMod implements ClientModInitializer {
         @Override
         public boolean isPauseScreen() {
             return false;
+        }
+
+        private static String swapModeName() {
+            return switch (swapMode) {
+                case TALISMAN_TO_SPHERE -> "Талисман ↔ Сфера";
+                case TALISMAN_TO_TALISMAN -> "Талисман ↔ Талисман";
+                case SPHERE_TO_SPHERE -> "Сфера ↔ Сфера";
+            };
         }
 
         private static String keyName(Bind bind) {
