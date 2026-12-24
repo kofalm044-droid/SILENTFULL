@@ -2,7 +2,6 @@ package com.example.mixin;
 
 import com.example.RotationManager;
 import net.minecraft.network.Connection;
-import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -17,7 +16,9 @@ public abstract class ConnectionRotationMixin {
             argsOnly = true,
             require = 0
     )
-    private Packet<?> silent$overrideMovePacket(Packet<?> packet) {
+    private net.minecraft.network.protocol.Packet<?> silent$overrideMovePacket(
+            net.minecraft.network.protocol.Packet<?> packet
+    ) {
         if (!RotationManager.isActive() || !(packet instanceof ServerboundMovePlayerPacket)) {
             return packet;
         }
