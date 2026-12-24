@@ -1,264 +1,264 @@
-package com.example;
+    package com.example;
 
-import com.mojang.blaze3d.platform.InputConstants;
-import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
-import net.minecraft.client.KeyMapping;
-import net.minecraft.client.Minecraft;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.ClickType;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.phys.EntityHitResult;
-import org.lwjgl.glfw.GLFW;
+    import com.mojang.blaze3d.platform.InputConstants;
+    import net.fabricmc.api.ClientModInitializer;
+    import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+    import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+    import net.minecraft.client.KeyMapping;
+    import net.minecraft.client.Minecraft;
+    import net.minecraft.core.registries.BuiltInRegistries;
+    import net.minecraft.network.chat.Component;
+    import net.minecraft.world.InteractionHand;
+    import net.minecraft.world.entity.LivingEntity;
+    import net.minecraft.world.entity.player.Player;
+    import net.minecraft.world.inventory.ClickType;
+    import net.minecraft.world.item.ItemStack;
+    import net.minecraft.world.item.Items;
+    import net.minecraft.world.phys.EntityHitResult;
+    import org.lwjgl.glfw.GLFW;
 
-import java.util.Comparator;
-import java.util.EnumMap;
-import java.util.Locale;
-import java.util.Map;
+    import java.util.Comparator;
+    import java.util.EnumMap;
+    import java.util.Locale;
+    import java.util.Map;
 
-/** Minimal client utility mod: Air Helper, AutoSwap, Pearl-from-inventory and FunTime item binds. */
-public class UtilityMod implements ClientModInitializer {
-    private enum Bind {
-        PANIC("Panic hide / restore", GLFW.GLFW_KEY_PAGE_UP),
-        AIR_HELPER("Air Helper toggle", GLFW.GLFW_KEY_H),
-        AUTO_SWAP("AutoSwap", GLFW.GLFW_KEY_R),
-        PEARL("Pearl from inventory", GLFW.GLFW_KEY_GRAVE_ACCENT),
-        TRAP("FunTime: Trap", GLFW.GLFW_KEY_Z),
-        DESOR("FunTime: Disorient", GLFW.GLFW_KEY_X),
-        PLAST("FunTime: Plast", GLFW.GLFW_KEY_C),
-        EXTRA("FunTime: Extra item", GLFW.GLFW_KEY_B);
+    /** Minimal client utility mod: Air Helper, AutoSwap, Pearl-from-inventory and FunTime item binds. */
+    public class UtilityMod implements ClientModInitializer {
+        private enum Bind {
+            PANIC("Panic hide / restore", GLFW.GLFW_KEY_PAGE_UP),
+            AIR_HELPER("Air Helper toggle", GLFW.GLFW_KEY_H),
+            AUTO_SWAP("AutoSwap", GLFW.GLFW_KEY_R),
+            PEARL("Pearl from inventory", GLFW.GLFW_KEY_GRAVE_ACCENT),
+            TRAP("FunTime: Trap", GLFW.GLFW_KEY_Z),
+            DESOR("FunTime: Disorient", GLFW.GLFW_KEY_X),
+            PLAST("FunTime: Plast", GLFW.GLFW_KEY_C),
+            EXTRA("FunTime: Extra item", GLFW.GLFW_KEY_B);
 
-        final String description;
-        final int defaultKey;
-        KeyMapping mapping;
-        boolean wasDown;
-        Bind(String description, int defaultKey) {
-            this.description = description;
-            this.defaultKey = defaultKey;
-        }
-    }
-
-    private enum SwapMode { TALISMAN_TO_SPHERE, TALISMAN_TO_TALISMAN, SPHERE_TO_SPHERE }
-
-    private static final Map<Bind, KeyMapping> KEYS = new EnumMap<>(Bind.class);
-    private static SwapMode swapMode = SwapMode.TALISMAN_TO_SPHERE;
-    private static boolean airHelperEnabled;
-    private static boolean panicHidden;
-    private static boolean savedAirHelper;
-    private static int airCooldown;
-    private static boolean hitThisFall;
-    private static boolean pearlReturnSlot = true;
-    private static final double AIR_RANGE = 3.6;
-
-    @Override
-    public void onInitializeClient() {
-        for (Bind bind : Bind.values()) {
-            KeyMapping key = KeyBindingHelper.registerKeyBinding(new KeyMapping(
-                    "key.utilitymod." + bind.name().toLowerCase(Locale.ROOT),
-                    InputConstants.Type.KEYSYM,
-                    bind.defaultKey,
-                    KeyMapping.Category.MISC));
-            bind.mapping = key;
-            KEYS.put(bind, key);
+            final String description;
+            final int defaultKey;
+            KeyMapping mapping;
+            boolean wasDown;
+            Bind(String description, int defaultKey) {
+                this.description = description;
+                this.defaultKey = defaultKey;
+            }
         }
 
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (pressed(client, Bind.PANIC)) {
-                panicHidden = !panicHidden;
-                if (panicHidden) {
-                    savedAirHelper = airHelperEnabled;
-                    airHelperEnabled = false;
-                    action(client, "UtilityMod скрыт (PgUp — вернуть)");
-                } else {
-                    airHelperEnabled = savedAirHelper;
-                    action(client, "UtilityMod восстановлен");
+        private enum SwapMode { TALISMAN_TO_SPHERE, TALISMAN_TO_TALISMAN, SPHERE_TO_SPHERE }
+
+        private static final Map<Bind, KeyMapping> KEYS = new EnumMap<>(Bind.class);
+        private static SwapMode swapMode = SwapMode.TALISMAN_TO_SPHERE;
+        private static boolean airHelperEnabled;
+        private static boolean panicHidden;
+        private static boolean savedAirHelper;
+        private static int airCooldown;
+        private static boolean hitThisFall;
+        private static boolean pearlReturnSlot = true;
+        private static final double AIR_RANGE = 3.6;
+
+        @Override
+        public void onInitializeClient() {
+            for (Bind bind : Bind.values()) {
+                KeyMapping key = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+                        "key.utilitymod." + bind.name().toLowerCase(Locale.ROOT),
+                        InputConstants.Type.KEYSYM,
+                        bind.defaultKey,
+                        KeyMapping.Category.MISC));
+                bind.mapping = key;
+                KEYS.put(bind, key);
+            }
+
+            ClientTickEvents.END_CLIENT_TICK.register(client -> {
+                if (pressed(client, Bind.PANIC)) {
+                    panicHidden = !panicHidden;
+                    if (panicHidden) {
+                        savedAirHelper = airHelperEnabled;
+                        airHelperEnabled = false;
+                        action(client, "UtilityMod скрыт (PgUp — вернуть)");
+                    } else {
+                        airHelperEnabled = savedAirHelper;
+                        action(client, "UtilityMod восстановлен");
+                    }
+                }
+                if (panicHidden) return;
+
+                if (pressed(client, Bind.AIR_HELPER)) {
+                    airHelperEnabled = !airHelperEnabled;
+                    resetAirHelper();
+                    action(client, "Air Helper: " + (airHelperEnabled ? "ON" : "OFF"));
+                }
+                if (pressed(client, Bind.AUTO_SWAP)) autoSwap(client);
+                if (pressed(client, Bind.PEARL)) usePearlFromInventory(client);
+                if (pressed(client, Bind.TRAP)) useFunTimeItem(client, "трап", "trap", "огнебор");
+                if (pressed(client, Bind.DESOR)) useFunTimeItem(client, "дез", "дезориент", "disorient");
+                if (pressed(client, Bind.PLAST)) useFunTimeItem(client, "пласт", "plast", "блок");
+                if (pressed(client, Bind.EXTRA)) useFunTimeItem(client, "аура", "пыль", "стан", "взрыв");
+
+                if (client.player == null || client.level == null) {
+                    resetAirHelper();
+                    return;
+                }
+                if (airHelperEnabled) tickAirHelper(client, client.player);
+            });
+        }
+
+        private static boolean pressed(Minecraft client, Bind bind) {
+            KeyMapping key = bind.mapping;
+            boolean down = key != null && key.isDown();
+            boolean result = down && !bind.wasDown;
+            bind.wasDown = down;
+            if (key != null) while (key.consumeClick()) { /* clear queued presses */ }
+            return result;
+        }
+
+        private static void action(Minecraft client, String message) {
+            if (client.player != null) client.player.displayClientMessage(Component.literal(message), true);
+        }
+
+        private static void resetAirHelper() {
+            airCooldown = 0;
+            hitThisFall = false;
+        }
+
+        private static void tickAirHelper(Minecraft client, Player player) {
+            if (airCooldown > 0) airCooldown--;
+            if (player.onGround()) hitThisFall = false;
+            if (client.level == null || client.gameMode == null || client.screen != null) return;
+
+            double rangeSq = AIR_RANGE * AIR_RANGE;
+            LivingEntity target = client.level.getEntitiesOfClass(
+                    LivingEntity.class,
+                    player.getBoundingBox().inflate(AIR_RANGE),
+                    entity -> entity.isAlive() && entity != player
+                            && entity.distanceToSqr(player) <= rangeSq
+                            && player.hasLineOfSight(entity))
+                    .stream().min(Comparator.comparingDouble(entity -> entity.distanceToSqr(player))).orElse(null);
+
+            if (target == null || player.onGround() || hitThisFall || airCooldown > 0
+                    || player.getAttackStrengthScale(0.5F) < 0.88F || !canAirStrike(player)) return;
+
+            if (player.isSprinting()) player.setSprinting(false);
+            client.gameMode.attack(player, target);
+            player.swing(InteractionHand.MAIN_HAND);
+            hitThisFall = true;
+            airCooldown = weaponCooldown(player.getMainHandItem());
+        }
+
+        private static boolean canAirStrike(Player player) {
+            return !player.isInWater() && !player.isInLava() && !player.onClimbable()
+                    && !player.isPassenger() && !player.isFallFlying()
+                    && player.getDeltaMovement().y < -0.02 && player.fallDistance > 0.0F;
+        }
+
+        private static int weaponCooldown(ItemStack stack) {
+            if (stack == null || stack.isEmpty()) return 4;
+            String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath().toLowerCase(Locale.ROOT);
+            if (id.contains("netherite_axe") || id.contains("diamond_axe")) return 12;
+            if (id.endsWith("_axe")) return 14;
+            if (id.endsWith("_sword")) return 7;
+            if (id.contains("trident") || id.contains("spear")) return 10;
+            if (id.endsWith("_pickaxe") || id.endsWith("_shovel")) return 11;
+            return 6;
+        }
+
+        private static void autoSwap(Minecraft client) {
+            if (client.player == null || client.gameMode == null) return;
+            ItemStack offhand = client.player.getOffhandItem();
+            boolean offTalisman = isTalisman(offhand);
+            boolean offSphere = isSphere(offhand);
+            int target = switch (swapMode) {
+                case TALISMAN_TO_SPHERE -> offTalisman
+                        ? findSlot(client, true, false, offhand)
+                        : findSlot(client, false, true, offhand);
+                case TALISMAN_TO_TALISMAN -> findSlot(client, false, true, offhand);
+                case SPHERE_TO_SPHERE -> findSlot(client, true, false, offhand);
+            };
+            if (target < 0) target = findSlot(client, !offSphere, offTalisman, offhand);
+            if (target < 0) {
+                action(client, "AutoSwap: талисман/сфера не найдены");
+                return;
+            }
+            int syncSlot = target < 9 ? target + 36 : target;
+            client.gameMode.handleInventoryMouseClick(client.player.inventoryMenu.containerId,
+                    syncSlot, 40, ClickType.SWAP, client.player);
+        }
+
+        private static int findSlot(Minecraft client, boolean preferSphere, boolean preferTalisman, ItemStack exclude) {
+            int fallback = -1;
+            for (int i = 0; i < 36; i++) {
+                ItemStack stack = client.player.getInventory().getItem(i);
+                if (stack.isEmpty() || ItemStack.isSameItemSameComponents(stack, exclude)) continue;
+                if (preferSphere && isSphere(stack)) return i;
+                if (preferTalisman && isTalisman(stack)) return i;
+                if (fallback < 0 && (isSphere(stack) || isTalisman(stack))) fallback = i;
+            }
+            return fallback;
+        }
+
+        private static boolean isTalisman(ItemStack stack) {
+            if (stack.isEmpty()) return false;
+            String name = stack.getHoverName().getString().toLowerCase(Locale.ROOT);
+            return name.contains("талисман") || name.contains("talisman") || name.contains("талик");
+        }
+
+        private static boolean isSphere(ItemStack stack) {
+            if (stack.isEmpty()) return false;
+            String name = stack.getHoverName().getString().toLowerCase(Locale.ROOT);
+            return name.contains("сфер") || name.contains("sphere") || name.contains("орб");
+        }
+
+        private static void usePearlFromInventory(Minecraft client) {
+            if (client.player == null || client.gameMode == null) return;
+            int previous = client.player.getInventory().getSelectedSlot();
+            for (int slot = 0; slot < 9; slot++) {
+                if (client.player.getInventory().getItem(slot).is(Items.ENDER_PEARL)) {
+                    client.player.getInventory().setSelectedSlot(slot);
+                    client.gameMode.useItem(client.player, InteractionHand.MAIN_HAND);
+                    if (pearlReturnSlot) client.player.getInventory().setSelectedSlot(previous);
+                    return;
                 }
             }
-            if (panicHidden) return;
-
-            if (pressed(client, Bind.AIR_HELPER)) {
-                airHelperEnabled = !airHelperEnabled;
-                resetAirHelper();
-                action(client, "Air Helper: " + (airHelperEnabled ? "ON" : "OFF"));
-            }
-            if (pressed(client, Bind.AUTO_SWAP)) autoSwap(client);
-            if (pressed(client, Bind.PEARL)) usePearlFromInventory(client);
-            if (pressed(client, Bind.TRAP)) useFunTimeItem(client, "трап", "trap", "огнебор");
-            if (pressed(client, Bind.DESOR)) useFunTimeItem(client, "дез", "дезориент", "disorient");
-            if (pressed(client, Bind.PLAST)) useFunTimeItem(client, "пласт", "plast", "блок");
-            if (pressed(client, Bind.EXTRA)) useFunTimeItem(client, "аура", "пыль", "стан", "взрыв");
-
-            if (client.player == null || client.level == null) {
-                resetAirHelper();
-                return;
-            }
-            if (airHelperEnabled) tickAirHelper(client, client.player);
-        });
-    }
-
-    private static boolean pressed(Minecraft client, Bind bind) {
-        KeyMapping key = bind.mapping;
-        boolean down = key != null && key.isDown();
-        boolean result = down && !bind.wasDown;
-        bind.wasDown = down;
-        if (key != null) while (key.consumeClick()) { /* clear queued presses */ }
-        return result;
-    }
-
-    private static void action(Minecraft client, String message) {
-        if (client.player != null) client.player.displayClientMessage(Component.literal(message), true);
-    }
-
-    private static void resetAirHelper() {
-        airCooldown = 0;
-        hitThisFall = false;
-    }
-
-    private static void tickAirHelper(Minecraft client, Player player) {
-        if (airCooldown > 0) airCooldown--;
-        if (player.onGround()) hitThisFall = false;
-        if (client.level == null || client.gameMode == null || client.screen != null) return;
-
-        double rangeSq = AIR_RANGE * AIR_RANGE;
-        LivingEntity target = client.level.getEntitiesOfClass(
-                LivingEntity.class,
-                player.getBoundingBox().inflate(AIR_RANGE),
-                entity -> entity.isAlive() && entity != player
-                        && entity.distanceToSqr(player) <= rangeSq
-                        && player.hasLineOfSight(entity))
-                .stream().min(Comparator.comparingDouble(entity -> entity.distanceToSqr(player))).orElse(null);
-
-        if (target == null || player.onGround() || hitThisFall || airCooldown > 0
-                || player.getAttackStrengthScale(0.5F) < 0.88F || !canAirStrike(player)) return;
-
-        if (player.isSprinting()) player.setSprinting(false);
-        client.gameMode.attack(player, target);
-        player.swing(InteractionHand.MAIN_HAND);
-        hitThisFall = true;
-        airCooldown = weaponCooldown(player.getMainHandItem());
-    }
-
-    private static boolean canAirStrike(Player player) {
-        return !player.isInWater() && !player.isInLava() && !player.onClimbable()
-                && !player.isPassenger() && !player.isFallFlying()
-                && player.getDeltaMovement().y < -0.02 && player.fallDistance > 0.0F;
-    }
-
-    private static int weaponCooldown(ItemStack stack) {
-        if (stack == null || stack.isEmpty()) return 4;
-        String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath().toLowerCase(Locale.ROOT);
-        if (id.contains("netherite_axe") || id.contains("diamond_axe")) return 12;
-        if (id.endsWith("_axe")) return 14;
-        if (id.endsWith("_sword")) return 7;
-        if (id.contains("trident") || id.contains("spear")) return 10;
-        if (id.endsWith("_pickaxe") || id.endsWith("_shovel")) return 11;
-        return 6;
-    }
-
-    private static void autoSwap(Minecraft client) {
-        if (client.player == null || client.gameMode == null) return;
-        ItemStack offhand = client.player.getOffhandItem();
-        boolean offTalisman = isTalisman(offhand);
-        boolean offSphere = isSphere(offhand);
-        int target = switch (swapMode) {
-            case TALISMAN_TO_SPHERE -> offTalisman
-                    ? findSlot(client, true, false, offhand)
-                    : findSlot(client, false, true, offhand);
-            case TALISMAN_TO_TALISMAN -> findSlot(client, false, true, offhand);
-            case SPHERE_TO_SPHERE -> findSlot(client, true, false, offhand);
-        };
-        if (target < 0) target = findSlot(client, !offSphere, offTalisman, offhand);
-        if (target < 0) {
-            action(client, "AutoSwap: талисман/сфера не найдены");
-            return;
-        }
-        int syncSlot = target < 9 ? target + 36 : target;
-        client.gameMode.handleInventoryMouseClick(client.player.inventoryMenu.containerId,
-                syncSlot, 40, ClickType.SWAP, client.player);
-    }
-
-    private static int findSlot(Minecraft client, boolean preferSphere, boolean preferTalisman, ItemStack exclude) {
-        int fallback = -1;
-        for (int i = 0; i < 36; i++) {
-            ItemStack stack = client.player.getInventory().getItem(i);
-            if (stack.isEmpty() || ItemStack.isSameItemSameComponents(stack, exclude)) continue;
-            if (preferSphere && isSphere(stack)) return i;
-            if (preferTalisman && isTalisman(stack)) return i;
-            if (fallback < 0 && (isSphere(stack) || isTalisman(stack))) fallback = i;
-        }
-        return fallback;
-    }
-
-    private static boolean isTalisman(ItemStack stack) {
-        if (stack.isEmpty()) return false;
-        String name = stack.getHoverName().getString().toLowerCase(Locale.ROOT);
-        return name.contains("талисман") || name.contains("talisman") || name.contains("талик");
-    }
-
-    private static boolean isSphere(ItemStack stack) {
-        if (stack.isEmpty()) return false;
-        String name = stack.getHoverName().getString().toLowerCase(Locale.ROOT);
-        return name.contains("сфер") || name.contains("sphere") || name.contains("орб");
-    }
-
-    private static void usePearlFromInventory(Minecraft client) {
-        if (client.player == null || client.gameMode == null) return;
-        int previous = client.player.getInventory().getSelectedSlot();
-        for (int slot = 0; slot < 9; slot++) {
-            if (client.player.getInventory().getItem(slot).is(Items.ENDER_PEARL)) {
-                client.player.getInventory().setSelectedSlot(slot);
-                client.gameMode.useItem(client.player, InteractionHand.MAIN_HAND);
-                if (pearlReturnSlot) client.player.getInventory().setSelectedSlot(previous);
-                return;
-            }
-        }
-        int inventorySlot = -1;
-        for (int slot = 9; slot < 36; slot++) {
-            if (client.player.getInventory().getItem(slot).is(Items.ENDER_PEARL)) {
-                inventorySlot = slot;
-                break;
-            }
-        }
-        if (inventorySlot < 0) {
-            action(client, "Перл не найден в инвентаре");
-            return;
-        }
-        int container = client.player.inventoryMenu.containerId;
-        client.gameMode.handleInventoryMouseClick(container, inventorySlot, previous, ClickType.SWAP, client.player);
-        client.player.getInventory().setSelectedSlot(previous);
-        client.gameMode.useItem(client.player, InteractionHand.MAIN_HAND);
-        if (pearlReturnSlot) {
-            client.gameMode.handleInventoryMouseClick(container, inventorySlot, previous, ClickType.SWAP, client.player);
-            client.player.getInventory().setSelectedSlot(previous);
-        }
-    }
-
-    private static void useFunTimeItem(Minecraft client, String... keywords) {
-        if (client.player == null || client.gameMode == null) return;
-        int found = -1;
-        for (int slot = 0; slot < 9; slot++) {
-            ItemStack stack = client.player.getInventory().getItem(slot);
-            if (stack.isEmpty()) continue;
-            String name = stack.getHoverName().getString().toLowerCase(Locale.ROOT);
-            for (String keyword : keywords) {
-                if (name.contains(keyword.toLowerCase(Locale.ROOT))) {
-                    found = slot;
+            int inventorySlot = -1;
+            for (int slot = 9; slot < 36; slot++) {
+                if (client.player.getInventory().getItem(slot).is(Items.ENDER_PEARL)) {
+                    inventorySlot = slot;
                     break;
                 }
             }
-            if (found >= 0) break;
+            if (inventorySlot < 0) {
+                action(client, "Перл не найден в инвентаре");
+                return;
+            }
+            int container = client.player.inventoryMenu.containerId;
+            client.gameMode.handleInventoryMouseClick(container, inventorySlot, previous, ClickType.SWAP, client.player);
+            client.player.getInventory().setSelectedSlot(previous);
+            client.gameMode.useItem(client.player, InteractionHand.MAIN_HAND);
+            if (pearlReturnSlot) {
+                client.gameMode.handleInventoryMouseClick(container, inventorySlot, previous, ClickType.SWAP, client.player);
+                client.player.getInventory().setSelectedSlot(previous);
+            }
         }
-        if (found < 0) {
-            action(client, "Предмет FunTime не найден в хотбаре");
-            return;
+
+        private static void useFunTimeItem(Minecraft client, String... keywords) {
+            if (client.player == null || client.gameMode == null) return;
+            int found = -1;
+            for (int slot = 0; slot < 9; slot++) {
+                ItemStack stack = client.player.getInventory().getItem(slot);
+                if (stack.isEmpty()) continue;
+                String name = stack.getHoverName().getString().toLowerCase(Locale.ROOT);
+                for (String keyword : keywords) {
+                    if (name.contains(keyword.toLowerCase(Locale.ROOT))) {
+                        found = slot;
+                        break;
+                    }
+                }
+                if (found >= 0) break;
+            }
+            if (found < 0) {
+                action(client, "Предмет FunTime не найден в хотбаре");
+                return;
+            }
+            client.player.getInventory().setSelectedSlot(found);
+            client.gameMode.useItem(client.player, InteractionHand.MAIN_HAND);
         }
-        client.player.getInventory().setSelectedSlot(found);
-        client.gameMode.useItem(client.player, InteractionHand.MAIN_HAND);
     }
-}
