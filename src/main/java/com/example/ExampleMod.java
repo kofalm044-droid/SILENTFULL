@@ -164,7 +164,6 @@ public class ExampleMod implements ClientModInitializer {
 
         Vec3 aimPoint = target.getBoundingBox().getCenter();
 
-        // Silent-сопровождение в LOCK_HIT: пакеты идут через RotationManager, камера не дёргается
         if (airMode == AirMode.LOCK_HIT) {
             RotationManager.setLookAt(player, aimPoint, 2);
         }
