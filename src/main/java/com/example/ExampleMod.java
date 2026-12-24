@@ -19,6 +19,7 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
@@ -697,7 +698,7 @@ public class ExampleMod implements ClientModInitializer {
 	}
 
 	private static void drawSilentIcon(GuiGraphics graphics, net.minecraft.client.gui.Font font, String glyph, int x, int y, int color) {
-		Component icon = Component.literal(glyph).setStyle(Style.EMPTY.withFont(SILENT_ICON_FONT));
+		Component icon = Component.literal(glyph).setStyle(Style.EMPTY.withFont(new FontDescription.Resource(SILENT_ICON_FONT)));
 		graphics.drawString(font, icon, x, y, color, false);
 	}
 
