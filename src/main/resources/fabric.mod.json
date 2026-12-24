@@ -3,6 +3,26 @@
   "id": "silenthud",
   "version": "${version}",
   "name": "SilentHUD",
+  "description": "Client-side helper for Fabric 1.21.11",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.example.ExampleMod"
+    ]
+  },
+  "mixins": [
+    "silenthud.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.11",
+    "java": ">=21"
+  }
+}{
+  "schemaVersion": 1,
+  "id": "silenthud",
+  "version": "${version}",
+  "name": "SilentHUD",
   "environment": "client",
   "entrypoints": {
     "client": [
