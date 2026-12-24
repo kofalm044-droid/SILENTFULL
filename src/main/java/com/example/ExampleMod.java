@@ -18,7 +18,6 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.EntityHitResult;
@@ -31,28 +30,25 @@ import java.util.List;
 import java.util.Locale;
 
 public class ExampleMod implements ClientModInitializer {
-	private static final int BG_DARK = 0xD4040710;
-	private static final int BG_BLUE = 0xC2091E42;
-	private static final int TEXT_MAIN = 0xFFF5F9FF;
-	private static final int TEXT_SUB = 0xFFA4BEDB;
-	private static final int HP_BG = 0xFF0A1424;
-	private static final int ABS_COLOR = 0xFF67E8F9;
-
-	private static final EquipmentSlot[] ARMOR_SLOTS = {
-			EquipmentSlot.HEAD,
-			EquipmentSlot.CHEST,
-			EquipmentSlot.LEGS,
-			EquipmentSlot.FEET
-	};
+	private static final int GLASS_BG = 0xE6050B16;
+	private static final int GLASS_INNER = 0xCC09182E;
+	private static final int GLOW_OUTER = 0x2629B6FF;
+	private static final int GLOW_MID = 0x5529B6FF;
+	private static final int BORDER_CYAN = 0xFF4CC9FF;
+	private static final int BORDER_BLUE = 0xFF1D6FE0;
+	private static final int TEXT_PRIMARY = 0xFFF7FAFF;
+	private static final int TEXT_MUTED = 0xFFB8CCE0;
+	private static final int BAR_TRACK = 0xFF1A222E;
+	private static final int BAR_LEFT = 0xFF1456D8;
+	private static final int BAR_RIGHT = 0xFF38D6FF;
+	private static final int ABS_BAR = 0xFF7CE8FF;
 
 	public static boolean hudVisible = true;
 	public static boolean showWatermark = true;
 	public static boolean showPotions = true;
 	public static boolean showTargetHud = true;
 	public static boolean showCombo = true;
-	public static boolean threeColorBorder = true;
 	public static boolean soundOnToggle = true;
-
 	public static boolean auraToggleState = false;
 
 	public static boolean bindTrapEnabled = true;
@@ -128,7 +124,7 @@ public class ExampleMod implements ClientModInitializer {
 			while (auraSoundKey.consumeClick()) {
 				auraToggleState = !auraToggleState;
 				if (soundOnToggle) {
-					playNiceToggleSound(client, auraToggleState);
+					playToggleSound(client, auraToggleState);
 				}
 				notifyActionBar(client, "Aura: " + (auraToggleState ? "ON" : "OFF"));
 			}
@@ -157,7 +153,6 @@ public class ExampleMod implements ClientModInitializer {
 			}
 
 			long now = System.currentTimeMillis();
-
 			if (client.player.hurtTime > 0 && lastKnownHurtTime == 0) {
 				comboCount = 0;
 			}
@@ -186,7 +181,7 @@ public class ExampleMod implements ClientModInitializer {
 		HudRenderCallback.EVENT.register(this::renderHud);
 	}
 
-	private static void playNiceToggleSound(Minecraft client, boolean enabled) {
+	private static void playToggleSound(Minecraft client, boolean enabled) {
 		if (client.player == null) {
 			return;
 		}
@@ -241,79 +236,85 @@ public class ExampleMod implements ClientModInitializer {
 			return;
 		}
 
-		float timeSec = (System.currentTimeMillis() % 1_000_000L) / 1000.0F;
-
 		if (showWatermark) {
-			renderWatermark(client, graphics, timeSec);
+			renderWatermark(client, graphics);
 		}
 		if (showCombo) {
-			renderComboBadge(client, graphics, timeSec);
+			renderComboPill(client, graphics);
 		}
 		if (showPotions) {
-			renderPotionList(client, graphics, timeSec);
+			renderPotionCards(client, graphics);
 		}
 		if (showTargetHud) {
-			renderTargetHud(client, graphics, timeSec);
+			renderTargetHud(client, graphics);
 		}
 	}
 
-	private void renderWatermark(Minecraft client, GuiGraphics graphics, float timeSec) {
-		String timeStr = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"));
-		String text = "SILENT » " + client.player.getName().getString() + " » " + timeStr;
-		int w = client.font.width(text) + 16;
-		int h = 18;
+	private void renderWatermark(Minecraft client, GuiGraphics graphics) {
+		String timeStr = LocalTime.now().format(DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH));
+		String text = "SILENT » " + client.player.getName().getString() + " » UID: 118930 » " + timeStr;
+		int h = 20;
+		int w = Math.max(150, client.font.width(text) + 24);
 		int x = 10;
 		int y = 10;
 
-		drawStyledCard(graphics, x, y, w, h, timeSec, 0.0F);
-		graphics.drawString(client.font, text, x + 8, y + 5, TEXT_MAIN, true);
+		drawGlowPill(graphics, x, y, w, h, 9);
+		graphics.drawString(client.font, text, x + 12, y + 6, TEXT_PRIMARY, true);
 	}
 
-	private void renderComboBadge(Minecraft client, GuiGraphics graphics, float timeSec) {
+	private void renderComboPill(Minecraft client, GuiGraphics graphics) {
 		if (comboCount <= 0) {
 			return;
 		}
+		String text = "COMBO » " + comboCount + "x";
+		int w = client.font.width(text) + 22;
+		int h = 19;
 		int x = 10;
-		int y = 106;
-		int w = 98;
-		int h = 22;
+		int y = 36;
 
-		drawStyledCard(graphics, x, y, w, h, timeSec, 0.4F);
-		graphics.drawString(client.font, "COMBO: " + comboCount + "x", x + 8, y + 7, TEXT_MAIN, true);
+		drawGlowPill(graphics, x, y, w, h, 8);
+		graphics.drawString(client.font, text, x + 11, y + 6, TEXT_PRIMARY, true);
 	}
 
-	private void renderPotionList(Minecraft client, GuiGraphics graphics, float timeSec) {
+	private void renderPotionCards(Minecraft client, GuiGraphics graphics) {
 		List<MobEffectInstance> effects = new ArrayList<>(client.player.getActiveEffects());
 		if (effects.isEmpty()) {
 			return;
 		}
 
 		int x = 10;
-		int y = 135;
-		int cardW = 118;
-		int cardH = 24;
-		int gap = 4;
+		int y = comboCount > 0 ? 62 : 36;
+		int w = 132;
+		int h = 34;
+		int gap = 6;
 
-		for (int i = 0; i < effects.size(); i++) {
+		for (int i = 0; i < Math.min(effects.size(), 6); i++) {
 			MobEffectInstance effect = effects.get(i);
-			float phase = i * 0.35F;
-			drawStyledCard(graphics, x, y, cardW, cardH, timeSec, phase);
+			drawGlowPill(graphics, x, y, w, h, 8);
 
 			Holder<MobEffect> holder = effect.getEffect();
-			String name = holder.value().getClass().getSimpleName();
-			int amp = effect.getAmplifier();
-			String title = amp > 0 ? name + " " + toRoman(amp + 1) : name;
-			String time = formatDuration(effect.getDuration());
+			String rawName = holder.unwrapKey()
+					.map(k -> k.identifier().getPath())
+					.orElse("effect");
+			String title = formatEffectName(rawName, effect.getAmplifier());
+			String duration = formatDuration(effect.getDuration());
 
-			graphics.fill(x + 6, y + 6, x + 18, y + 18, 0xFF38D6FF);
-			graphics.drawString(client.font, trimToWidth(client.font, title, cardW - 28), x + 23, y + 4, TEXT_MAIN, false);
-			graphics.drawString(client.font, time, x + 23, y + 14, TEXT_SUB, false);
+			int iconBox = 24;
+			int ix = x + 6;
+			int iy = y + 5;
+			graphics.fill(ix, iy, ix + iconBox, iy + iconBox, 0x66122B4A);
+			drawRectBorder(graphics, ix, iy, iconBox, iconBox, 0x884CC9FF);
+			graphics.drawCenteredString(client.font, title.substring(0, 1).toUpperCase(Locale.ROOT), ix + iconBox / 2, iy + 8, BORDER_CYAN);
 
-			y += cardH + gap;
+			int tx = x + 36;
+			graphics.drawString(client.font, trimToWidth(client.font, title, w - 44), tx, y + 6, TEXT_PRIMARY, true);
+			graphics.drawString(client.font, duration, tx, y + 18, TEXT_MUTED, false);
+
+			y += h + gap;
 		}
 	}
 
-	private void renderTargetHud(Minecraft client, GuiGraphics graphics, float timeSec) {
+	private void renderTargetHud(Minecraft client, GuiGraphics graphics) {
 		LivingEntity target = lastTarget;
 		if (target == null || !target.isAlive() || target.isRemoved()) {
 			return;
@@ -322,130 +323,87 @@ public class ExampleMod implements ClientModInitializer {
 		int screenW = client.getWindow().getGuiScaledWidth();
 		int screenH = client.getWindow().getGuiScaledHeight();
 
-		int w = 182;
-		int h = 60;
-		int x = (int) (screenW * 0.60F);
-		int y = screenH - 98;
+		int w = 186;
+		int h = 56;
+		int x = (screenW - w) / 2;
+		int y = screenH - 118;
 
-		drawStyledCard(graphics, x, y, w, h, timeSec, 0.8F);
+		drawGlowPill(graphics, x, y, w, h, 9);
 
-		int faceSize = 30;
-		int faceX = x + 7;
-		int faceY = y + 7;
-		graphics.fill(faceX, faceY, faceX + faceSize, faceY + faceSize, 0xFF102444);
-		drawThreeColorBorder(graphics, faceX - 1, faceY - 1, faceSize + 2, faceSize + 2, timeSec, 1.1F);
+		int avatarSize = 40;
+		int ax = x + 8;
+		int ay = y + 8;
+		int avatarBg = target.hurtTime > 0 ? 0xE6B91C1C : 0xCC102238;
+		graphics.fill(ax, ay, ax + avatarSize, ay + avatarSize, avatarBg);
+		drawRectBorder(graphics, ax, ay, avatarSize, avatarSize, target.hurtTime > 0 ? 0xFFFF6B6B : BORDER_CYAN);
 
-		String name = target.getName().getString();
-		graphics.drawString(client.font, trimToWidth(client.font, name, 104), x + 43, y + 6, TEXT_MAIN, true);
+		String initials = getInitials(target.getName().getString());
+		graphics.drawCenteredString(client.font, initials, ax + avatarSize / 2, ay + 16, TEXT_PRIMARY);
 
-		int equipX = x + 43;
-		int equipY = y + 17;
-		for (EquipmentSlot slot : ARMOR_SLOTS) {
-			renderMiniItem(graphics, target.getItemBySlot(slot), equipX, equipY);
-			equipX += 14;
-		}
-		renderMiniItem(graphics, target.getMainHandItem(), equipX + 2, equipY);
-		renderMiniItem(graphics, target.getOffhandItem(), equipX + 16, equipY);
+		int tx = ax + avatarSize + 10;
+		String name = trimToWidth(client.font, target.getName().getString(), w - (tx - x) - 8);
+		graphics.drawString(client.font, name, tx, y + 8, TEXT_PRIMARY, true);
 
 		float hp = Math.max(0.0F, target.getHealth());
 		float maxHp = Math.max(1.0F, target.getMaxHealth());
 		float abs = Math.max(0.0F, target.getAbsorptionAmount());
 
-		String hpNumbers = abs > 0.05F
-				? String.format(Locale.ROOT, "%.1f HP  +%.1f AB", hp, abs)
-				: String.format(Locale.ROOT, "%.1f / %.1f HP", hp, maxHp);
+		String hpText = abs > 0.05F
+				? String.format(Locale.ROOT, "HP: %.1f (+%.1f)", hp, abs)
+				: String.format(Locale.ROOT, "HP: %.1f", hp);
+		graphics.drawString(client.font, hpText, tx, y + 20, TEXT_MUTED, true);
 
-		int barX = x + 7;
-		int barY = y + 48;
-		int barW = w - 14;
-		int barH = 6;
-
-		graphics.drawString(client.font, hpNumbers, barX, barY - 10, TEXT_MAIN, true);
+		int barX = tx;
+		int barY = y + 34;
+		int barW = w - (tx - x) - 10;
+		int barH = 10;
 
 		float targetRatio = Math.min(1.0F, hp / maxHp);
-		displayedHpRatio += (targetRatio - displayedHpRatio) * 0.22F;
+		displayedHpRatio += (targetRatio - displayedHpRatio) * 0.24F;
 
-		graphics.fill(barX, barY, barX + barW, barY + barH, HP_BG);
-		int hpFillW = Math.round(barW * displayedHpRatio);
-		drawHorizontalGradient(
-				graphics,
-				barX,
-				barY,
-				barX + hpFillW,
-				barY + barH,
-				blueberryTripleColor(timeSec, 0.2F),
-				blueberryTripleColor(timeSec, 1.4F)
-		);
-
+		drawRoundedBar(graphics, barX, barY, barW, barH, BAR_TRACK);
+		int fillW = Math.round(barW * displayedHpRatio);
+		if (fillW > 0) {
+			drawGradientBar(graphics, barX, barY, fillW, barH, BAR_LEFT, BAR_RIGHT);
+		}
 		if (abs > 0.05F) {
-			float absRatio = Math.min(1.0F, abs / maxHp);
-			int absW = Math.max(2, Math.round(barW * absRatio));
-			graphics.fill(barX, barY - 2, barX + absW, barY, ABS_COLOR);
+			int absW = Math.min(barW, Math.max(2, Math.round(barW * (abs / maxHp))));
+			graphics.fill(barX, barY - 2, barX + absW, barY, ABS_BAR);
 		}
 	}
 
-	private void renderMiniItem(GuiGraphics graphics, ItemStack stack, int x, int y) {
-		graphics.fill(x, y, x + 12, y + 12, 0x66060C18);
-		if (stack == null || stack.isEmpty()) {
-			return;
-		}
-		graphics.pose().pushMatrix();
-		graphics.pose().translate(x, y);
-		graphics.pose().scale(0.75F, 0.75F);
-		graphics.renderItem(stack, 0, 0);
-		graphics.pose().popMatrix();
+	private static void drawGlowPill(GuiGraphics graphics, int x, int y, int w, int h, int radius) {
+		graphics.fill(x - 3, y - 2, x + w + 3, y + h + 2, GLOW_OUTER);
+		graphics.fill(x - 1, y - 1, x + w + 1, y + h + 1, GLOW_MID);
+		graphics.fill(x, y, x + w, y + h, GLASS_BG);
+		graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, GLASS_INNER);
+		drawRectBorder(graphics, x, y, w, h, BORDER_BLUE);
+		graphics.fill(x + radius, y, x + w - radius, y + 1, BORDER_CYAN);
 	}
 
-	private void drawStyledCard(GuiGraphics graphics, int x, int y, int w, int h, float timeSec, float phase) {
-		float wave = 0.5F + 0.5F * (float) Math.sin(timeSec * 1.8F + phase);
-		int bgColor = lerpColor(BG_DARK, BG_BLUE, wave * 0.6F);
-		graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, bgColor);
-		drawThreeColorBorder(graphics, x, y, w, h, timeSec, phase);
+	private static void drawRectBorder(GuiGraphics graphics, int x, int y, int w, int h, int color) {
+		graphics.fill(x, y, x + w, y + 1, color);
+		graphics.fill(x, y + h - 1, x + w, y + h, color);
+		graphics.fill(x, y + 1, x + 1, y + h - 1, color);
+		graphics.fill(x + w - 1, y + 1, x + w, y + h - 1, color);
 	}
 
-	private static void drawThreeColorBorder(GuiGraphics graphics, int x, int y, int w, int h, float timeSec, float phase) {
-		if (!threeColorBorder) {
-			int c = blueberryTripleColor(timeSec, phase);
-			graphics.fill(x + 1, y, x + w - 1, y + 1, c);
-			graphics.fill(x + 1, y + h - 1, x + w - 1, y + h, c);
-			graphics.fill(x, y + 1, x + 1, y + h - 1, c);
-			graphics.fill(x + w - 1, y + 1, x + w, y + h - 1, c);
-			return;
-		}
-
-		int c1 = blueberryTripleColor(timeSec, phase);
-		int c2 = blueberryTripleColor(timeSec, phase + 1.2F);
-		int c3 = blueberryTripleColor(timeSec, phase + 2.4F);
-
-		drawHorizontalGradient(graphics, x + 1, y, x + w - 1, y + 1, c1, c2);
-		drawHorizontalGradient(graphics, x + 1, y + h - 1, x + w - 1, y + h, c3, c1);
-		graphics.fill(x, y + 1, x + 1, y + h - 1, c1);
-		graphics.fill(x + w - 1, y + 1, x + w, y + h - 1, c3);
+	private static void drawRoundedBar(GuiGraphics graphics, int x, int y, int w, int h, int color) {
+		graphics.fill(x + 2, y, x + w - 2, y + h, color);
+		graphics.fill(x, y + 2, x + w, y + h - 2, color);
+		graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, color);
 	}
 
-	private static void drawHorizontalGradient(GuiGraphics graphics, int x0, int y0, int x1, int y1, int leftColor, int rightColor) {
-		if (x1 <= x0 || y1 <= y0) {
-			return;
-		}
-		int steps = Math.max(1, Math.min(24, x1 - x0));
+	private static void drawGradientBar(GuiGraphics graphics, int x, int y, int w, int h, int left, int right) {
+		int steps = Math.max(1, Math.min(24, w));
 		for (int i = 0; i < steps; i++) {
 			float t0 = (float) i / steps;
 			float t1 = (float) (i + 1) / steps;
-			int sx0 = x0 + Math.round((x1 - x0) * t0);
-			int sx1 = x0 + Math.round((x1 - x0) * t1);
-			graphics.fill(sx0, y0, sx1, y1, lerpColor(leftColor, rightColor, (t0 + t1) * 0.5F));
+			int sx0 = x + Math.round(w * t0);
+			int sx1 = x + Math.round(w * t1);
+			int col = lerpColor(left, right, (t0 + t1) * 0.5F);
+			drawRoundedBar(graphics, sx0, y, Math.max(1, sx1 - sx0), h, col);
 		}
-	}
-
-	private static int blueberryTripleColor(float timeSec, float phase) {
-		float t = 0.5F + 0.5F * (float) Math.sin(timeSec * 2.2F + phase);
-		int deepBlackBlue = 0xFF071124;
-		int cobalt = 0xFF1648A8;
-		int neonCyan = 0xFF38D6FF;
-		if (t < 0.5F) {
-			return lerpColor(deepBlackBlue, cobalt, t * 2.0F);
-		}
-		return lerpColor(cobalt, neonCyan, (t - 0.5F) * 2.0F);
 	}
 
 	private static int lerpColor(int c1, int c2, float t) {
@@ -457,12 +415,20 @@ public class ExampleMod implements ClientModInitializer {
 		return (a << 24) | (r << 16) | (g << 8) | b;
 	}
 
-	private static String formatDuration(int ticks) {
-		if (ticks < 0) {
-			return "∞";
+	private static String formatEffectName(String path, int amp) {
+		String base = switch (path) {
+			case "strength" -> "Сила";
+			case "speed" -> "Скорость";
+			case "absorption" -> "Поглощение";
+			case "resistance" -> "Сопротивление";
+			case "fire_resistance" -> "Огнестойкость";
+			case "regeneration" -> "Регенерация";
+			default -> path.replace('_', ' ');
+		};
+		if (amp <= 0) {
+			return base;
 		}
-		int totalSec = ticks / 20;
-		return String.format(Locale.ROOT, "%d:%02d", totalSec / 60, totalSec % 60);
+		return base + " " + toRoman(amp + 1);
 	}
 
 	private static String toRoman(int value) {
@@ -476,14 +442,28 @@ public class ExampleMod implements ClientModInitializer {
 		};
 	}
 
+	private static String formatDuration(int ticks) {
+		if (ticks < 0) {
+			return "∞";
+		}
+		int totalSec = ticks / 20;
+		return String.format(Locale.ROOT, "%d:%02d", totalSec / 60, totalSec % 60);
+	}
+
+	private static String getInitials(String name) {
+		if (name == null || name.isBlank()) {
+			return "?";
+		}
+		return name.substring(0, Math.min(2, name.length())).toUpperCase(Locale.ROOT);
+	}
+
 	private static String trimToWidth(net.minecraft.client.gui.Font font, String text, int maxWidth) {
 		if (font.width(text) <= maxWidth) {
 			return text;
 		}
 		String ellipsis = "…";
 		int allowed = Math.max(0, maxWidth - font.width(ellipsis));
-		String trimmed = font.substrByWidth(Component.literal(text), allowed).getString();
-		return trimmed + ellipsis;
+		return font.substrByWidth(Component.literal(text), allowed).getString() + ellipsis;
 	}
 
 	public static class SilentHudMenuScreen extends Screen {
@@ -522,30 +502,25 @@ public class ExampleMod implements ClientModInitializer {
 				b.setMessage(flagLabel("Combo", showCombo));
 			}).bounds(left, top + step * 3, w, h).build());
 
-			addRenderableWidget(Button.builder(flagLabel("3-Color Border", threeColorBorder), b -> {
-				threeColorBorder = !threeColorBorder;
-				b.setMessage(flagLabel("3-Color Border", threeColorBorder));
-			}).bounds(left, top + step * 4, w, h).build());
-
 			addRenderableWidget(Button.builder(flagLabel("Sound on Toggle (V)", soundOnToggle), b -> {
 				soundOnToggle = !soundOnToggle;
 				b.setMessage(flagLabel("Sound on Toggle (V)", soundOnToggle));
-			}).bounds(left, top + step * 5, w, h).build());
+			}).bounds(left, top + step * 4, w, h).build());
 
 			addRenderableWidget(Button.builder(flagLabel("FunTime Trap (Z)", bindTrapEnabled), b -> {
 				bindTrapEnabled = !bindTrapEnabled;
 				b.setMessage(flagLabel("FunTime Trap (Z)", bindTrapEnabled));
-			}).bounds(left, top + step * 6, w, h).build());
+			}).bounds(left, top + step * 5, w, h).build());
 
 			addRenderableWidget(Button.builder(flagLabel("FunTime Desor (X)", bindDesorEnabled), b -> {
 				bindDesorEnabled = !bindDesorEnabled;
 				b.setMessage(flagLabel("FunTime Desor (X)", bindDesorEnabled));
-			}).bounds(left, top + step * 7, w, h).build());
+			}).bounds(left, top + step * 6, w, h).build());
 
 			addRenderableWidget(Button.builder(flagLabel("FunTime Plast (C)", bindPlastEnabled), b -> {
 				bindPlastEnabled = !bindPlastEnabled;
 				b.setMessage(flagLabel("FunTime Plast (C)", bindPlastEnabled));
-			}).bounds(left, top + step * 8, w, h).build());
+			}).bounds(left, top + step * 7, w, h).build());
 		}
 
 		private static Component flagLabel(String name, boolean value) {
@@ -555,7 +530,7 @@ public class ExampleMod implements ClientModInitializer {
 		@Override
 		public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
 			graphics.fill(0, 0, this.width, this.height, 0x88040814);
-			graphics.drawCenteredString(this.font, "SilentHud SETTINGS", this.width / 2, this.height / 2 - 116, TEXT_MAIN);
+			graphics.drawCenteredString(this.font, "SilentHud SETTINGS", this.width / 2, this.height / 2 - 116, TEXT_PRIMARY);
 			super.render(graphics, mouseX, mouseY, partialTick);
 		}
 
