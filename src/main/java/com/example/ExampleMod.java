@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -12,36 +13,45 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 
-/** Minimal client utility mod: Air Helper, AutoSwap, Pearl-from-inventory and FunTime item binds. */
 public class ExampleMod implements ClientModInitializer {
     private enum Bind {
         PANIC("Panic hide / restore", GLFW.GLFW_KEY_PAGE_UP),
         AIR_HELPER("Air Helper toggle", GLFW.GLFW_KEY_H),
+        TRIGGER_BOT("TriggerBot (crits only)", GLFW.GLFW_KEY_V),
         AUTO_SWAP("AutoSwap", GLFW.GLFW_KEY_R),
         PEARL("Pearl from inventory", GLFW.GLFW_KEY_GRAVE_ACCENT),
         TRAP("FunTime: Trap", GLFW.GLFW_KEY_Z),
         DESOR("FunTime: Disorient", GLFW.GLFW_KEY_X),
-        PLAST("FunTime: Plast", GLFW.GLFW_KEY_C),
+        PLAST("FunTime: Charka (Berestya)", GLFW.GLFW_KEY_C),
         EXTRA("FunTime: Extra item", GLFW.GLFW_KEY_B);
 
         final String description;
         final int defaultKey;
         KeyMapping mapping;
         boolean wasDown;
+
         Bind(String description, int defaultKey) {
             this.description = description;
             this.defaultKey = defaultKey;
@@ -50,26 +60,45 @@ public class ExampleMod implements ClientModInitializer {
 
     private enum SwapMode { TALISMAN_TO_SPHERE, TALISMAN_TO_TALISMAN, SPHERE_TO_SPHERE }
 
+    private enum AirMode { MATRIX, SNAP, MATRIX_SNAP, LOCK_HIT }
+
     private static final Map<Bind, KeyMapping> KEYS = new EnumMap<>(Bind.class);
     private static KeyMapping menuKey;
+    private static KeyMapping menuKeyAlt;
     private static SwapMode swapMode = SwapMode.TALISMAN_TO_SPHERE;
+    private static AirMode airMode = AirMode.MATRIX;
     private static boolean airHelperEnabled;
+    private static boolean triggerBotEnabled;
     private static boolean panicHidden;
     private static boolean savedAirHelper;
+    private static boolean savedTriggerBot;
     private static int airCooldown;
+    private static int triggerCooldown;
+    private static int sprintBlockTicks;
+    private static int actionPauseTicks;
+    private static int rotAttackDelayTicks;
     private static boolean hitThisFall;
+    private static boolean triggerHitThisFall;
     private static boolean pearlReturnSlot = true;
-    private static final double AIR_RANGE = 3.6;
+    private static final double AIR_RANGE = 3.25;
+    private static final double TRIGGER_RANGE = 3.2;
+    private static final float MAX_STEP_YAW = 12.0F;
+    private static final float MAX_STEP_PITCH = 8.0F;
 
     @Override
     public void onInitializeClient() {
+        loadConfig();
+
         menuKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
-                "key.utilitymod.open_menu", InputConstants.Type.KEYSYM,
+                "key.silenthud.open_menu", InputConstants.Type.KEYSYM,
                 GLFW.GLFW_KEY_RIGHT_SHIFT, KeyMapping.Category.MISC));
+        menuKeyAlt = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+                "key.silenthud.open_menu_p", InputConstants.Type.KEYSYM,
+                GLFW.GLFW_KEY_P, KeyMapping.Category.MISC));
 
         for (Bind bind : Bind.values()) {
             KeyMapping key = KeyBindingHelper.registerKeyBinding(new KeyMapping(
-                    "key.utilitymod." + bind.name().toLowerCase(Locale.ROOT),
+                    "key.silenthud." + bind.name().toLowerCase(Locale.ROOT),
                     InputConstants.Type.KEYSYM,
                     bind.defaultKey,
                     KeyMapping.Category.MISC));
@@ -78,7 +107,19 @@ public class ExampleMod implements ClientModInitializer {
         }
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (menuKey != null && menuKey.consumeClick() && client.screen == null) {
+            if (actionPauseTicks > 0) actionPauseTicks--;
+            if (rotAttackDelayTicks > 0) rotAttackDelayTicks--;
+
+            if (sprintBlockTicks > 0) {
+                sprintBlockTicks--;
+                if (client.player != null) {
+                    client.player.setSprinting(false);
+                }
+            }
+
+            boolean openMenu = (menuKey != null && menuKey.consumeClick())
+                    || (menuKeyAlt != null && menuKeyAlt.consumeClick());
+            if (openMenu && client.screen == null) {
                 client.setScreen(new BindScreen());
             }
             if (client.screen instanceof BindScreen) return;
@@ -87,11 +128,16 @@ public class ExampleMod implements ClientModInitializer {
                 panicHidden = !panicHidden;
                 if (panicHidden) {
                     savedAirHelper = airHelperEnabled;
+                    savedTriggerBot = triggerBotEnabled;
                     airHelperEnabled = false;
-                    action(client, "UtilityMod скрыт (PgUp — вернуть)");
+                    triggerBotEnabled = false;
+                    resetAirHelper();
+                    resetTriggerBot();
+                    action(client, "Мод скрыт (PgUp — вернуть)");
                 } else {
                     airHelperEnabled = savedAirHelper;
-                    action(client, "UtilityMod восстановлен");
+                    triggerBotEnabled = savedTriggerBot;
+                    action(client, "Мод восстановлен");
                 }
             }
             if (panicHidden) return;
@@ -99,20 +145,57 @@ public class ExampleMod implements ClientModInitializer {
             if (pressed(client, Bind.AIR_HELPER)) {
                 airHelperEnabled = !airHelperEnabled;
                 resetAirHelper();
-                action(client, "Air Helper: " + (airHelperEnabled ? "ON" : "OFF"));
+                saveConfig();
+                action(client, "Air Helper: " + (airHelperEnabled ? "ON" : "OFF") + " [" + BindScreen.airModeName() + "]");
             }
-            if (pressed(client, Bind.AUTO_SWAP)) autoSwap(client);
-            if (pressed(client, Bind.PEARL)) usePearlFromInventory(client);
-            if (pressed(client, Bind.TRAP)) useFunTimeItem(client, "трап", "trap", "огнебор");
-            if (pressed(client, Bind.DESOR)) useFunTimeItem(client, "дез", "дезориент", "disorient");
-            if (pressed(client, Bind.PLAST)) useFunTimeItem(client, "пласт", "plast", "блок");
-            if (pressed(client, Bind.EXTRA)) useFunTimeItem(client, "аура", "пыль", "стан", "взрыв");
+            if (pressed(client, Bind.TRIGGER_BOT)) {
+                triggerBotEnabled = !triggerBotEnabled;
+                resetTriggerBot();
+                saveConfig();
+                action(client, "TriggerBot (crits): " + (triggerBotEnabled ? "ON" : "OFF"));
+            }
+            if (pressed(client, Bind.AUTO_SWAP)) {
+                actionPauseTicks = 4;
+                autoSwap(client);
+            }
+            if (pressed(client, Bind.PEARL)) {
+                actionPauseTicks = 5;
+                usePearlFromInventory(client);
+            }
+            if (pressed(client, Bind.TRAP)) {
+                actionPauseTicks = 3;
+                useFunTimeItem(client, "трап", "trap", "огнебор");
+            }
+            if (pressed(client, Bind.DESOR)) {
+                actionPauseTicks = 3;
+                useFunTimeItem(client, "дез", "дезориент", "disorient");
+            }
+            if (pressed(client, Bind.PLAST)) {
+                actionPauseTicks = 3;
+                useFunTimeItem(client, "берест", "чарк", "berest", "charka");
+            }
+            if (pressed(client, Bind.EXTRA)) {
+                actionPauseTicks = 3;
+                useFunTimeItem(client, "аура", "пыль", "стан", "взрыв");
+            }
 
             if (client.player == null || client.level == null) {
                 resetAirHelper();
+                resetTriggerBot();
                 return;
             }
-            if (airHelperEnabled) tickAirHelper(client, client.player);
+
+            if (triggerBotEnabled) {
+                tickTriggerBot(client, client.player);
+            } else {
+                resetTriggerBot();
+            }
+
+            if (airHelperEnabled) {
+                tickAirHelper(client, client.player);
+            } else {
+                resetAirHelper();
+            }
         });
     }
 
@@ -131,82 +214,230 @@ public class ExampleMod implements ClientModInitializer {
 
     private static void resetAirHelper() {
         airCooldown = 0;
+        sprintBlockTicks = 0;
+        actionPauseTicks = 0;
+        rotAttackDelayTicks = 0;
         hitThisFall = false;
+    }
+
+    private static void resetTriggerBot() {
+        triggerCooldown = 0;
+        triggerHitThisFall = false;
+    }
+
+    private static void blockSprintAfterHit(Minecraft client, Player player, int ticks) {
+        sprintBlockTicks = Math.max(sprintBlockTicks, ticks);
+        player.setSprinting(false);
+        if (client.options != null && client.options.keySprint != null && client.options.keySprint.isDown()) {
+            client.options.keySprint.setDown(false);
+        }
+    }
+
+    private static void tickTriggerBot(Minecraft client, Player player) {
+        if (triggerCooldown > 0) triggerCooldown--;
+        if (player.onGround()) triggerHitThisFall = false;
+        if (client.gameMode == null || client.screen != null || actionPauseTicks > 0) return;
+
+        LivingEntity target = getCrosshairLivingTarget(client, player, TRIGGER_RANGE);
+        if (target == null) return;
+
+        if (player.onGround() || triggerHitThisFall || triggerCooldown > 0 || player.swingTime > 0
+                || player.getAttackStrengthScale(0.92F) < 0.92F || !canCritStrike(player)) return;
+
+        if (player.isSprinting()) player.setSprinting(false);
+        client.gameMode.attack(player, target);
+        player.swing(InteractionHand.MAIN_HAND);
+        blockSprintAfterHit(client, player, 7);
+        triggerHitThisFall = true;
+        hitThisFall = true;
+        triggerCooldown = weaponCooldown(player.getMainHandItem());
     }
 
     private static void tickAirHelper(Minecraft client, Player player) {
         if (airCooldown > 0) airCooldown--;
         if (player.onGround()) hitThisFall = false;
         if (client.level == null || client.gameMode == null || client.screen != null) return;
+        if (actionPauseTicks > 0) return;
 
-        double rangeSq = AIR_RANGE * AIR_RANGE;
-        LivingEntity target = client.level.getEntitiesOfClass(
-                LivingEntity.class,
-                player.getBoundingBox().inflate(AIR_RANGE),
-                entity -> entity.isAlive() && entity != player
-                        && entity.distanceToSqr(player) <= rangeSq
-                        && player.hasLineOfSight(entity))
-                .stream().min(Comparator.comparingDouble(entity -> entity.distanceToSqr(player))).orElse(null);
+        LivingEntity crosshairTarget = getCrosshairLivingTarget(client, player, AIR_RANGE);
+        LivingEntity target = crosshairTarget != null ? crosshairTarget : findNearestTarget(client, player);
+        if (target == null) return;
 
-        if (target == null || player.onGround() || hitThisFall || airCooldown > 0
-                || player.getAttackStrengthScale(0.5F) < 0.88F || !canAirStrike(player)) return;
+        if (player.onGround() || hitThisFall || airCooldown > 0 || player.swingTime > 0
+                || player.getAttackStrengthScale(0.92F) < 0.92F || !canCritStrike(player)) return;
+
+        AABB box = target.getBoundingBox();
+        ThreadLocalRandom rng = ThreadLocalRandom.current();
+        Vec3 aimPoint = new Vec3(
+                (box.minX + box.maxX) * 0.5 + rng.nextDouble(-0.05, 0.05),
+                Mth.lerp(rng.nextDouble(0.48, 0.66), box.minY, box.maxY),
+                (box.minZ + box.maxZ) * 0.5 + rng.nextDouble(-0.05, 0.05)
+        );
+
+        if (airMode == AirMode.LOCK_HIT || airMode == AirMode.MATRIX_SNAP) {
+            boolean rotated = gentleAssistIfClose(player, aimPoint, 26.0F, 0.22F);
+            if (rotated) {
+                rotAttackDelayTicks = 1;
+                return;
+            }
+        } else if (airMode == AirMode.SNAP) {
+            boolean rotated = gentleAssistIfClose(player, aimPoint, 32.0F, 0.35F);
+            if (rotated) {
+                rotAttackDelayTicks = 1;
+                return;
+            }
+        }
+
+        if (rotAttackDelayTicks > 0) return;
+        if (crosshairTarget == null && !isTargetInView(client, player, target)) return;
 
         if (player.isSprinting()) player.setSprinting(false);
         client.gameMode.attack(player, target);
         player.swing(InteractionHand.MAIN_HAND);
+        blockSprintAfterHit(client, player, 8);
         hitThisFall = true;
+        triggerHitThisFall = true;
         airCooldown = weaponCooldown(player.getMainHandItem());
     }
 
-    private static boolean canAirStrike(Player player) {
+    private static LivingEntity getCrosshairLivingTarget(Minecraft client, Player player, double maxRange) {
+        if (!(client.hitResult instanceof EntityHitResult entityHit)) return null;
+        Entity entity = entityHit.getEntity();
+        if (!(entity instanceof LivingEntity living) || !living.isAlive() || living == player) return null;
+        if (living.distanceToSqr(player) > maxRange * maxRange) return null;
+        return living;
+    }
+
+    private static LivingEntity findNearestTarget(Minecraft client, Player player) {
+        double rangeSq = AIR_RANGE * AIR_RANGE;
+        return client.level.getEntitiesOfClass(
+                        LivingEntity.class,
+                        player.getBoundingBox().inflate(AIR_RANGE),
+                        entity -> entity.isAlive() && entity != player
+                                && entity.distanceToSqr(player) <= rangeSq
+                                && player.hasLineOfSight(entity)
+                                && isTargetInView(client, player, entity))
+                .stream()
+                .min(Comparator.comparingDouble(entity -> entity.distanceToSqr(player)))
+                .orElse(null);
+    }
+
+    private static boolean gentleAssistIfClose(Player player, Vec3 targetPos, float maxConeDeg, float factor) {
+        Vec3 eyePos = player.getEyePosition(1.0F);
+        double dx = targetPos.x - eyePos.x;
+        double dy = targetPos.y - eyePos.y;
+        double dz = targetPos.z - eyePos.z;
+        double horiz = Math.sqrt(dx * dx + dz * dz);
+        if (horiz < 0.65) return false;
+
+        float targetYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+        float targetPitch = Mth.clamp((float) (-Math.toDegrees(Math.atan2(dy, horiz))), -80.0F, 80.0F);
+
+        float yawDiff = Mth.wrapDegrees(targetYaw - player.getYRot());
+        float pitchDiff = Mth.wrapDegrees(targetPitch - player.getXRot());
+
+        if (Math.abs(yawDiff) > maxConeDeg || Math.abs(pitchDiff) > maxConeDeg) return false;
+        if (Math.abs(yawDiff) < 1.2F && Math.abs(pitchDiff) < 1.2F) return false;
+
+        ThreadLocalRandom rng = ThreadLocalRandom.current();
+        float yawStep = Mth.clamp(yawDiff * factor, -MAX_STEP_YAW, MAX_STEP_YAW) + rng.nextFloat(-0.6F, 0.6F);
+        float pitchStep = Mth.clamp(pitchDiff * factor, -MAX_STEP_PITCH, MAX_STEP_PITCH) + rng.nextFloat(-0.4F, 0.4F);
+
+        player.setYRot(player.getYRot() + yawStep);
+        player.setXRot(Mth.clamp(player.getXRot() + pitchStep, -85.0F, 85.0F));
+        return true;
+    }
+
+    private static boolean isTargetInView(Minecraft client, Player player, LivingEntity target) {
+        Vec3 eyePos = player.getEyePosition(1.0F);
+        Vec3 lookVec = player.getLookAngle().normalize();
+
+        double fovDeg = client.options.fov().get();
+        double halfFovRad = Math.toRadians(Mth.clamp(fovDeg * 0.45, 22.0, 70.0));
+        double minDot = Math.cos(halfFovRad);
+
+        AABB box = target.getBoundingBox();
+        Vec3[] checkPoints = new Vec3[] {
+                box.getCenter(),
+                new Vec3((box.minX + box.maxX) * 0.5, box.minY + 0.15, (box.minZ + box.maxZ) * 0.5),
+                new Vec3((box.minX + box.maxX) * 0.5, box.maxY - 0.15, (box.minZ + box.maxZ) * 0.5)
+        };
+
+        for (Vec3 point : checkPoints) {
+            Vec3 toPoint = point.subtract(eyePos);
+            double lenSq = toPoint.lengthSqr();
+            if (lenSq < 1.0e-6) return true;
+            double dot = lookVec.dot(toPoint.scale(1.0 / Math.sqrt(lenSq)));
+            if (dot >= minDot) return true;
+        }
+        return false;
+    }
+
+    private static boolean canCritStrike(Player player) {
         return !player.isInWater() && !player.isInLava() && !player.onClimbable()
                 && !player.isPassenger() && !player.isFallFlying()
                 && player.getDeltaMovement().y < -0.02 && player.fallDistance > 0.0F;
     }
 
     private static int weaponCooldown(ItemStack stack) {
-        if (stack == null || stack.isEmpty()) return 4;
+        if (stack == null || stack.isEmpty()) return 5;
         String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath().toLowerCase(Locale.ROOT);
-        if (id.contains("netherite_axe") || id.contains("diamond_axe")) return 12;
-        if (id.endsWith("_axe")) return 14;
-        if (id.endsWith("_sword")) return 7;
-        if (id.contains("trident") || id.contains("spear")) return 10;
-        if (id.endsWith("_pickaxe") || id.endsWith("_shovel")) return 11;
-        return 6;
+        if (id.contains("netherite_axe") || id.contains("diamond_axe")) return 13;
+        if (id.endsWith("_axe")) return 15;
+        if (id.endsWith("_sword")) return 8;
+        if (id.contains("trident") || id.contains("spear")) return 11;
+        if (id.endsWith("_pickaxe") || id.endsWith("_shovel")) return 12;
+        return 7;
     }
 
     private static void autoSwap(Minecraft client) {
         if (client.player == null || client.gameMode == null) return;
         ItemStack offhand = client.player.getOffhandItem();
-        boolean offTalisman = isTalisman(offhand);
-        boolean offSphere = isSphere(offhand);
-        int target = switch (swapMode) {
-            case TALISMAN_TO_SPHERE -> offTalisman
-                    ? findSlot(client, true, false, offhand)
-                    : findSlot(client, false, true, offhand);
-            case TALISMAN_TO_TALISMAN -> findSlot(client, false, true, offhand);
-            case SPHERE_TO_SPHERE -> findSlot(client, true, false, offhand);
-        };
-        if (target < 0) target = findSlot(client, !offSphere, offTalisman, offhand);
+        boolean wantSphere;
+        boolean wantTalisman;
+
+        switch (swapMode) {
+            case TALISMAN_TO_SPHERE -> {
+                if (isTalisman(offhand)) {
+                    wantSphere = true;
+                    wantTalisman = false;
+                } else {
+                    wantSphere = false;
+                    wantTalisman = true;
+                }
+            }
+            case TALISMAN_TO_TALISMAN -> {
+                wantSphere = false;
+                wantTalisman = true;
+            }
+            case SPHERE_TO_SPHERE -> {
+                wantSphere = true;
+                wantTalisman = false;
+            }
+            default -> { return; }
+        }
+
+        int target = findSlot(client, wantSphere, wantTalisman, offhand);
         if (target < 0) {
-            action(client, "AutoSwap: талисман/сфера не найдены");
+            action(client, wantSphere
+                    ? "AutoSwap: сфера не найдена в инвентаре"
+                    : "AutoSwap: талисман не найден в инвентаре");
             return;
         }
+
         int syncSlot = target < 9 ? target + 36 : target;
         client.gameMode.handleInventoryMouseClick(client.player.inventoryMenu.containerId,
                 syncSlot, 40, ClickType.SWAP, client.player);
     }
 
     private static int findSlot(Minecraft client, boolean preferSphere, boolean preferTalisman, ItemStack exclude) {
-        int fallback = -1;
         for (int i = 0; i < 36; i++) {
             ItemStack stack = client.player.getInventory().getItem(i);
             if (stack.isEmpty() || ItemStack.isSameItemSameComponents(stack, exclude)) continue;
             if (preferSphere && isSphere(stack)) return i;
             if (preferTalisman && isTalisman(stack)) return i;
-            if (fallback < 0 && (isSphere(stack) || isTalisman(stack))) fallback = i;
         }
-        return fallback;
+        return -1;
     }
 
     private static boolean isTalisman(ItemStack stack) {
@@ -276,13 +507,70 @@ public class ExampleMod implements ClientModInitializer {
         client.gameMode.useItem(client.player, InteractionHand.MAIN_HAND);
     }
 
-    /** Compact keybind editor opened with Right Shift. */
+    private static Path configPath() {
+        return FabricLoader.getInstance().getConfigDir().resolve("silenthud.json");
+    }
+
+    private static void loadConfig() {
+        try {
+            Path path = configPath();
+            if (!Files.exists(path)) return;
+            String raw = Files.readString(path, StandardCharsets.UTF_8);
+            swapMode = parseEnum(raw, "swapMode", SwapMode.class, swapMode);
+            airMode = parseEnum(raw, "airMode", AirMode.class, airMode);
+            airHelperEnabled = parseBool(raw, "airHelperEnabled", airHelperEnabled);
+            triggerBotEnabled = parseBool(raw, "triggerBotEnabled", triggerBotEnabled);
+            pearlReturnSlot = parseBool(raw, "pearlReturnSlot", pearlReturnSlot);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static void saveConfig() {
+        try {
+            Path path = configPath();
+            Files.createDirectories(path.getParent());
+            String json = "{\n"
+                    + "  \"swapMode\": \"" + swapMode.name() + "\",\n"
+                    + "  \"airMode\": \"" + airMode.name() + "\",\n"
+                    + "  \"airHelperEnabled\": " + airHelperEnabled + ",\n"
+                    + "  \"triggerBotEnabled\": " + triggerBotEnabled + ",\n"
+                    + "  \"pearlReturnSlot\": " + pearlReturnSlot + "\n"
+                    + "}\n";
+            Files.writeString(path, json, StandardCharsets.UTF_8);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static <E extends Enum<E>> E parseEnum(String json, String key, Class<E> type, E fallback) {
+        String marker = "\"" + key + "\": \"";
+        int idx = json.indexOf(marker);
+        if (idx < 0) return fallback;
+        int start = idx + marker.length();
+        int end = json.indexOf('"', start);
+        if (end < 0) return fallback;
+        try {
+            return Enum.valueOf(type, json.substring(start, end));
+        } catch (IllegalArgumentException e) {
+            return fallback;
+        }
+    }
+
+    private static boolean parseBool(String json, String key, boolean fallback) {
+        String marker = "\"" + key + "\": ";
+        int idx = json.indexOf(marker);
+        if (idx < 0) return fallback;
+        String rest = json.substring(idx + marker.length()).trim();
+        if (rest.startsWith("true")) return true;
+        if (rest.startsWith("false")) return false;
+        return fallback;
+    }
+
     private static final class BindScreen extends Screen {
         private Bind waitingFor;
         private final Map<Bind, Button> bindButtons = new EnumMap<>(Bind.class);
 
         private BindScreen() {
-            super(Component.literal("UtilityMod — бинды"));
+            super(Component.literal("Бинды"));
         }
 
         @Override
@@ -290,10 +578,48 @@ public class ExampleMod implements ClientModInitializer {
             bindButtons.clear();
             int panelWidth = 310;
             int rowHeight = 25;
-            int panelHeight = 48 + Bind.values().length * rowHeight + 34;
+            int panelHeight = 158 + Bind.values().length * rowHeight + 34;
             int left = (this.width - panelWidth) / 2;
             int top = (this.height - panelHeight) / 2;
-            int y = top + 38;
+
+            addRenderableWidget(Button.builder(
+                    Component.literal("Air Helper: " + (airHelperEnabled ? "ON" : "OFF")), button -> {
+                        airHelperEnabled = !airHelperEnabled;
+                        resetAirHelper();
+                        saveConfig();
+                        button.setMessage(Component.literal("Air Helper: " + (airHelperEnabled ? "ON" : "OFF")));
+                    }).bounds(left + 12, top + 35, (panelWidth - 30) / 2, 20).build());
+
+            addRenderableWidget(Button.builder(
+                    Component.literal("Pearl Return: " + (pearlReturnSlot ? "ON" : "OFF")), button -> {
+                        pearlReturnSlot = !pearlReturnSlot;
+                        saveConfig();
+                        button.setMessage(Component.literal("Pearl Return: " + (pearlReturnSlot ? "ON" : "OFF")));
+                    }).bounds(left + 18 + (panelWidth - 30) / 2, top + 35, (panelWidth - 30) / 2, 20).build());
+
+            addRenderableWidget(Button.builder(
+                    Component.literal("TriggerBot (Crits): " + (triggerBotEnabled ? "ON" : "OFF")), button -> {
+                        triggerBotEnabled = !triggerBotEnabled;
+                        resetTriggerBot();
+                        saveConfig();
+                        button.setMessage(Component.literal("TriggerBot (Crits): " + (triggerBotEnabled ? "ON" : "OFF")));
+                    }).bounds(left + 12, top + 60, panelWidth - 24, 20).build());
+
+            addRenderableWidget(Button.builder(
+                    Component.literal(swapModeName()), button -> {
+                        swapMode = SwapMode.values()[(swapMode.ordinal() + 1) % SwapMode.values().length];
+                        saveConfig();
+                        button.setMessage(Component.literal(swapModeName()));
+                    }).bounds(left + 12, top + 85, panelWidth - 24, 20).build());
+
+            addRenderableWidget(Button.builder(
+                    Component.literal("Air Mode: " + airModeName()), button -> {
+                        airMode = AirMode.values()[(airMode.ordinal() + 1) % AirMode.values().length];
+                        saveConfig();
+                        button.setMessage(Component.literal("Air Mode: " + airModeName()));
+                    }).bounds(left + 12, top + 110, panelWidth - 24, 20).build());
+
+            int y = top + 139;
 
             for (Bind bind : Bind.values()) {
                 final Bind selected = bind;
@@ -330,12 +656,13 @@ public class ExampleMod implements ClientModInitializer {
         public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
             this.renderBackground(graphics, mouseX, mouseY, partialTick);
             int panelWidth = 310;
-            int panelHeight = 48 + Bind.values().length * 25 + 34;
+            int panelHeight = 158 + Bind.values().length * 25 + 34;
             int left = (this.width - panelWidth) / 2;
             int top = (this.height - panelHeight) / 2;
             graphics.fill(left, top, left + panelWidth, top + panelHeight, 0xF0181818);
             graphics.fill(left, top, left + panelWidth, top + 2, 0xFFFFFFFF);
-            graphics.drawCenteredString(this.font, "UTILITY MOD  /  KEYBINDS", this.width / 2, top + 12, 0xFFFFFFFF);
+            graphics.drawCenteredString(this.font, "KEYBINDS", this.width / 2, top + 12, 0xFFFFFFFF);
+            graphics.drawCenteredString(this.font, "PROFILES & MODES", this.width / 2, top + 25, 0xFFB8B8B8);
             graphics.drawCenteredString(this.font, waitingFor == null
                     ? "Нажми на клавишу справа, чтобы изменить бинт"
                     : "Нажми новую клавишу (ESC — отмена)", this.width / 2, top + panelHeight - 43, 0xFFB8B8B8);
@@ -358,7 +685,7 @@ public class ExampleMod implements ClientModInitializer {
                 refreshButtons();
                 return true;
             }
-            if (keyCode == GLFW.GLFW_KEY_RIGHT_SHIFT || keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            if (keyCode == GLFW.GLFW_KEY_RIGHT_SHIFT || keyCode == GLFW.GLFW_KEY_P || keyCode == GLFW.GLFW_KEY_ESCAPE) {
                 onClose();
                 return true;
             }
@@ -367,6 +694,7 @@ public class ExampleMod implements ClientModInitializer {
 
         @Override
         public void onClose() {
+            saveConfig();
             Minecraft.getInstance().setScreen(null);
         }
 
@@ -375,9 +703,25 @@ public class ExampleMod implements ClientModInitializer {
             return false;
         }
 
+        private static String swapModeName() {
+            return switch (swapMode) {
+                case TALISMAN_TO_SPHERE -> "Талисман ↔ Сфера";
+                case TALISMAN_TO_TALISMAN -> "Талисман ↔ Талисман";
+                case SPHERE_TO_SPHERE -> "Сфера ↔ Сфера";
+            };
+        }
+
+        private static String airModeName() {
+            return switch (airMode) {
+                case MATRIX -> "Matrix";
+                case SNAP -> "Snap";
+                case MATRIX_SNAP -> "Matrix + Snap";
+                case LOCK_HIT -> "Lock + Hit";
+            };
+        }
+
         private static String keyName(Bind bind) {
             return bind.mapping == null ? "—" : bind.mapping.getTranslatedKeyMessage().getString();
         }
     }
-
 }
