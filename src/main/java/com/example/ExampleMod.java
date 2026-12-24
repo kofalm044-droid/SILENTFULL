@@ -6,6 +6,9 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
@@ -47,6 +50,7 @@ public class ExampleMod implements ClientModInitializer {
     private enum SwapMode { TALISMAN_TO_SPHERE, TALISMAN_TO_TALISMAN, SPHERE_TO_SPHERE }
 
     private static final Map<Bind, KeyMapping> KEYS = new EnumMap<>(Bind.class);
+    private static KeyMapping menuKey;
     private static SwapMode swapMode = SwapMode.TALISMAN_TO_SPHERE;
     private static boolean airHelperEnabled;
     private static boolean panicHidden;
@@ -58,6 +62,10 @@ public class ExampleMod implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        menuKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+                "key.utilitymod.open_menu", InputConstants.Type.KEYSYM,
+                GLFW.GLFW_KEY_RIGHT_SHIFT, KeyMapping.Category.MISC));
+
         for (Bind bind : Bind.values()) {
             KeyMapping key = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                     "key.utilitymod." + bind.name().toLowerCase(Locale.ROOT),
@@ -69,6 +77,11 @@ public class ExampleMod implements ClientModInitializer {
         }
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (menuKey != null && menuKey.consumeClick() && client.screen == null) {
+                client.setScreen(new BindScreen());
+            }
+            if (client.screen instanceof BindScreen) return;
+
             if (pressed(client, Bind.PANIC)) {
                 panicHidden = !panicHidden;
                 if (panicHidden) {
@@ -261,4 +274,108 @@ public class ExampleMod implements ClientModInitializer {
         client.player.getInventory().setSelectedSlot(found);
         client.gameMode.useItem(client.player, InteractionHand.MAIN_HAND);
     }
+
+    /** Compact keybind editor opened with Right Shift. */
+    private static final class BindScreen extends Screen {
+        private Bind waitingFor;
+        private final Map<Bind, Button> bindButtons = new EnumMap<>(Bind.class);
+
+        private BindScreen() {
+            super(Component.literal("UtilityMod — бинды"));
+        }
+
+        @Override
+        protected void init() {
+            bindButtons.clear();
+            int panelWidth = 310;
+            int rowHeight = 25;
+            int panelHeight = 48 + Bind.values().length * rowHeight + 34;
+            int left = (this.width - panelWidth) / 2;
+            int top = (this.height - panelHeight) / 2;
+            int y = top + 38;
+
+            for (Bind bind : Bind.values()) {
+                final Bind selected = bind;
+                addRenderableWidget(Button.builder(
+                        Component.literal(bind.description), button -> {
+                            waitingFor = selected;
+                            refreshButtons();
+                        }).bounds(left + 12, y, 190, 21).build());
+                Button keyButton = addRenderableWidget(Button.builder(
+                        Component.literal(keyName(bind)), button -> {
+                            waitingFor = selected;
+                            refreshButtons();
+                        }).bounds(left + 208, y, 90, 21).build());
+                bindButtons.put(bind, keyButton);
+                y += rowHeight;
+            }
+
+            addRenderableWidget(Button.builder(Component.literal("Закрыть"), button -> onClose())
+                    .bounds(left + panelWidth - 102, top + panelHeight - 29, 90, 20).build());
+            refreshButtons();
+        }
+
+        private void refreshButtons() {
+            for (Bind bind : Bind.values()) {
+                Button button = bindButtons.get(bind);
+                if (button != null) {
+                    button.setMessage(Component.literal(waitingFor == bind
+                            ? "Нажми клавишу…" : keyName(bind)));
+                }
+            }
+        }
+
+        @Override
+        public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+            this.renderBackground(graphics, mouseX, mouseY, partialTick);
+            int panelWidth = 310;
+            int panelHeight = 48 + Bind.values().length * 25 + 34;
+            int left = (this.width - panelWidth) / 2;
+            int top = (this.height - panelHeight) / 2;
+            graphics.fill(left, top, left + panelWidth, top + panelHeight, 0xF0181818);
+            graphics.fill(left, top, left + panelWidth, top + 2, 0xFFFFFFFF);
+            graphics.drawCenteredString(this.font, "UTILITY MOD  /  KEYBINDS", this.width / 2, top + 12, 0xFFFFFFFF);
+            graphics.drawCenteredString(this.font, waitingFor == null
+                    ? "Нажми на клавишу справа, чтобы изменить бинт"
+                    : "Нажми новую клавишу (ESC — отмена)", this.width / 2, top + panelHeight - 43, 0xFFB8B8B8);
+            super.render(graphics, mouseX, mouseY, partialTick);
+        }
+
+        @Override
+        public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+            if (waitingFor != null) {
+                if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+                    waitingFor = null;
+                    refreshButtons();
+                    return true;
+                }
+                waitingFor.mapping.setKey(InputConstants.getKey(keyCode, scanCode));
+                KeyMapping.resetMapping();
+                Minecraft.getInstance().options.save();
+                waitingFor = null;
+                refreshButtons();
+                return true;
+            }
+            if (keyCode == GLFW.GLFW_KEY_RIGHT_SHIFT || keyCode == GLFW.GLFW_KEY_ESCAPE) {
+                onClose();
+                return true;
+            }
+            return super.keyPressed(keyCode, scanCode, modifiers);
+        }
+
+        @Override
+        public void onClose() {
+            Minecraft.getInstance().setScreen(null);
+        }
+
+        @Override
+        public boolean isPauseScreen() {
+            return false;
+        }
+
+        private static String keyName(Bind bind) {
+            return bind.mapping == null ? "—" : bind.mapping.getKey().getDisplayName().getString();
+        }
+    }
+
 }
