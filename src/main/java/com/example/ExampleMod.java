@@ -71,12 +71,12 @@ public class ExampleMod implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         menuKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
-                "key.modid.open_menu", InputConstants.Type.KEYSYM,
+                "key.silenthud.open_menu", InputConstants.Type.KEYSYM,
                 GLFW.GLFW_KEY_RIGHT_SHIFT, KeyMapping.Category.MISC));
 
         for (Bind bind : Bind.values()) {
             KeyMapping key = KeyBindingHelper.registerKeyBinding(new KeyMapping(
-                    "key.modid." + bind.name().toLowerCase(Locale.ROOT),
+                    "key.silenthud." + bind.name().toLowerCase(Locale.ROOT),
                     InputConstants.Type.KEYSYM,
                     bind.defaultKey,
                     KeyMapping.Category.MISC));
@@ -163,10 +163,6 @@ public class ExampleMod implements ClientModInitializer {
         if (target == null) return;
 
         Vec3 aimPoint = target.getBoundingBox().getCenter();
-
-        if (airMode == AirMode.LOCK_HIT) {
-            RotationManager.setLookAt(player, aimPoint, 2);
-        }
 
         if (player.onGround() || hitThisFall || airCooldown > 0
                 || player.getAttackStrengthScale(0.5F) < 0.88F || !canAirStrike(player)) return;
