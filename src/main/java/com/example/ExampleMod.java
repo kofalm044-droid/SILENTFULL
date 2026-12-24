@@ -202,6 +202,8 @@ public class ExampleMod implements ClientModInitializer {
 		}
 
 		loadConfig();
+		lastSavedConfig = ""; // force creation of the config file on first launch
+		saveConfigIfChanged();
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			if (++configCheckTicks >= 10) { configCheckTicks = 0; saveConfigIfChanged(); }
 			if (isTriggered(client, BindSlot.MENU) && client.screen == null) {
@@ -903,7 +905,7 @@ public class ExampleMod implements ClientModInitializer {
 		@Override public boolean mouseReleased(MouseButtonEvent e) { return super.mouseReleased(e); }
 		@Override public boolean mouseScrolled(double x, double y, double sx, double sy) { if (selected != null) { HudPart p = hudPart(selected); p.scale = Math.max(0.65F, Math.min(1.8F, p.scale + (sy > 0 ? 0.05F : -0.05F))); return true; } return super.mouseScrolled(x, y, sx, sy); }
 		@Override public boolean keyPressed(KeyEvent e) { if (e.key() == GLFW.GLFW_KEY_ESCAPE) { onClose(); return true; } return super.keyPressed(e); }
-		@Override public void onClose() { if (minecraft != null) minecraft.setScreen(parent); }
+		@Override public void onClose() { saveConfigIfChanged(); if (minecraft != null) minecraft.setScreen(parent); }
 	}
 
 	public static class SilentMenuScreen extends Screen {
@@ -945,11 +947,11 @@ public class ExampleMod implements ClientModInitializer {
 		@Override
 		protected void init() {
 			clearWidgets();
-			int panelW = Math.min(620, this.width - 24);
-			int panelH = Math.min(340, this.height - 24);
+			int panelW = Math.min(700, this.width - 32);
+			int panelH = Math.min(390, this.height - 32);
 			int left = (this.width - panelW) / 2;
 			int top = (this.height - panelH) / 2;
-			int sideW = 148;
+			int sideW = 164;
 
 			searchBox = new EditBox(this.font, left + sideW + 14, top + 12, panelW - sideW - 68, 22, Component.literal("Поиск"));
 			searchBox.setHint(Component.literal("Поиск"));
@@ -977,8 +979,8 @@ public class ExampleMod implements ClientModInitializer {
 			double mx = event.x();
 			double my = event.y();
 
-			int panelW = Math.min(620, this.width - 24);
-			int panelH = Math.min(340, this.height - 24);
+			int panelW = Math.min(700, this.width - 32);
+			int panelH = Math.min(390, this.height - 32);
 			int left = (this.width - panelW) / 2;
 			int top = (this.height - panelH) / 2;
 			int exitY = top + panelH - 30;
@@ -1052,16 +1054,16 @@ public class ExampleMod implements ClientModInitializer {
 			float eased = easeOutCubic(openProgress);
 			graphics.fill(0, 0, this.width, this.height, withAlpha(0xB805040C, eased));
 
-			int panelW = Math.min(620, this.width - 24);
-			int panelH = Math.min(340, this.height - 24);
+			int panelW = Math.min(700, this.width - 32);
+			int panelH = Math.min(390, this.height - 32);
 			int left = (this.width - panelW) / 2;
 			int top = Math.round((this.height - panelH) / 2.0F + (1.0F - eased) * 10.0F);
-			int sideW = 148;
+			int sideW = 164;
 
 			// Внешний закрывающий квадрат слева сверху (как на референсе)
 			graphics.fill(left - 34, top, left - 8, top + 26, withAlpha(0xE6141222, eased));
 			drawRectBorder(graphics, left - 34, top, 26, 26, withAlpha(0x664A426E, eased));
-			graphics.drawCenteredString(this.font, "×", left - 21, top + 9, TEXT_PRIMARY);
+			graphics.drawCenteredString(this.font, "X", left - 21, top + 9, TEXT_PRIMARY);
 
 			// Основная панель в стиле Celka / Celestial
 			drawSoftPanel(graphics, left, top, panelW, panelH, 12, withAlpha(0xF212101E, eased), flowAccent(0.35F, 0.55F * eased));
@@ -1081,11 +1083,11 @@ public class ExampleMod implements ClientModInitializer {
 			int toolsX = left + panelW - 56;
 			graphics.fill(toolsX, top + 12, toolsX + 22, top + 34, withAlpha(0xE61C182E, eased));
 			drawRectBorder(graphics, toolsX, top + 12, 22, 22, withAlpha(0x554B4370, eased));
-			graphics.drawCenteredString(this.font, "◈", toolsX + 11, top + 19, flowAccent(0.4F, eased));
+			graphics.drawCenteredString(this.font, "F", toolsX + 11, top + 19, flowAccent(0.4F, eased));
 
 			graphics.fill(toolsX + 26, top + 12, toolsX + 48, top + 34, withAlpha(0xE61C182E, eased));
 			drawRectBorder(graphics, toolsX + 26, top + 12, 22, 22, withAlpha(0x554B4370, eased));
-			graphics.drawCenteredString(this.font, "⚙", toolsX + 37, top + 19, TEXT_MUTED);
+			graphics.drawCenteredString(this.font, "...", toolsX + 37, top + 19, TEXT_MUTED);
 
 			// Группы вкладок (Основные / Другие)
 			tabRects.clear();
@@ -1120,14 +1122,14 @@ public class ExampleMod implements ClientModInitializer {
 			for (CardRect tab : tabRects) {
 				boolean hov = mouseX >= tab.x && mouseX <= tab.x + tab.w && mouseY >= tab.y && mouseY <= tab.y + tab.h;
 				int col = tab.active ? TEXT_PRIMARY : (hov ? flowAccent(0.4F, eased) : TEXT_MUTED);
-				graphics.drawString(this.font, "› " + tab.title, tab.x + 10, tab.y + 9, col, tab.active);
+				graphics.drawString(this.font, "> " + tab.title, tab.x + 10, tab.y + 9, col, tab.active);
 			}
 
 			// Кнопка Выйти внизу сайдбара
 			int exitY = top + panelH - 30;
 			graphics.fill(left + 10, exitY, left + sideW - 10, exitY + 22, withAlpha(0xCC191529, eased));
 			drawRectBorder(graphics, left + 10, exitY, sideW - 20, 22, withAlpha(0x443B3458, eased));
-			graphics.drawString(this.font, "⏻ Выйти", left + 18, exitY + 7, TEXT_MUTED, false);
+			graphics.drawString(this.font, "X  Выйти", left + 18, exitY + 7, TEXT_MUTED, false);
 
 			// Поля пользовательских HEX-цветов во вкладке Themes
 			int contentX = left + sideW + 14;
@@ -1168,9 +1170,9 @@ public class ExampleMod implements ClientModInitializer {
 				drawSoftPanel(graphics, def.x, y, def.w, def.h, 9, bg, border);
 
 				// Верхняя строка карточки: иконка + название + шестерёнка
-				graphics.drawString(this.font, "◎ " + def.title, def.x + 10, y + 9, TEXT_PRIMARY, true);
+				graphics.drawString(this.font, "- " + def.title, def.x + 10, y + 9, TEXT_PRIMARY, true);
 				if (!def.badge.isEmpty()) {
-					String tag = def.badge + " ⚙";
+					String tag = def.badge;
 					int tw = this.font.width(tag);
 					graphics.drawString(this.font, tag, def.x + def.w - tw - 10, y + 9, def.active ? TEXT_PRIMARY : TEXT_MUTED, false);
 				}
@@ -1244,6 +1246,7 @@ public class ExampleMod implements ClientModInitializer {
 
 		@Override
 		public void onClose() {
+			saveConfigIfChanged();
 			if (this.minecraft != null) {
 				this.minecraft.setScreen(this.parent);
 			}
