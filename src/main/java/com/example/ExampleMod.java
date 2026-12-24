@@ -66,8 +66,6 @@ public class ExampleMod implements ClientModInitializer {
     private static boolean hitThisFall;
     private static boolean pearlReturnSlot = true;
     private static final double AIR_RANGE = 3.6;
-    private static final double LOCK_TARGET_DISTANCE = 1.0;
-    private static final double LOCK_DISTANCE_DEADZONE = 0.15;
     private static final float MAX_STEP_YAW = 18.0F;
     private static final float MAX_STEP_PITCH = 12.0F;
 
@@ -178,26 +176,24 @@ public class ExampleMod implements ClientModInitializer {
                 entity -> entity.isAlive() && entity != player
                         && entity.distanceToSqr(player) <= rangeSq
                         && player.hasLineOfSight(entity)
-                        && (airMode == AirMode.SNAP || airMode == AirMode.LOCK_HIT || isTargetInView(client, player, entity)))
+                        && (airMode == AirMode.SNAP || isTargetInView(client, player, entity)))
                 .stream().min(Comparator.comparingDouble(entity -> entity.distanceToSqr(player))).orElse(null);
 
         if (target == null) return;
 
         Vec3 aimPoint = target.getBoundingBox().getCenter();
 
-        if (airMode == AirMode.LOCK_HIT) {
-            instantLookAt(player, aimPoint);
-            keepDistance(player, target, LOCK_TARGET_DISTANCE);
-        }
-
         if (player.onGround() || hitThisFall || airCooldown > 0
                 || player.getAttackStrengthScale(0.5F) < 0.88F || !canAirStrike(player)) return;
 
         if (airMode == AirMode.SNAP) {
             snapLookAt(player, aimPoint, 0.45F);
-        } else if (airMode == AirMode.MATRIX_SNAP) {
+        } else if (airMode == AirMode.MATRIX_SNAP || airMode == AirMode.LOCK_HIT) {
+            // Без мгновенного 180-снапа и без вмешательства в скорость движения
             snapLookAt(player, aimPoint, 0.25F);
         }
+
+        if (!isTargetInView(client, player, target)) return;
 
         if (player.isSprinting()) player.setSprinting(false);
         client.gameMode.attack(player, target);
@@ -205,39 +201,6 @@ public class ExampleMod implements ClientModInitializer {
         blockSprintAfterHit(client, player, 6);
         hitThisFall = true;
         airCooldown = weaponCooldown(player.getMainHandItem());
-    }
-
-    private static void keepDistance(Player player, LivingEntity target, double desiredDist) {
-        double dx = player.getX() - target.getX();
-        double dz = player.getZ() - target.getZ();
-        double dist = Math.sqrt(dx * dx + dz * dz);
-        if (dist < 1.0e-4) return;
-
-        double diff = dist - desiredDist;
-        if (Math.abs(diff) <= LOCK_DISTANCE_DEADZONE) return;
-
-        double dirX = dx / dist;
-        double dirZ = dz / dist;
-        double step = Mth.clamp(-diff * 0.25, -0.18, 0.18);
-
-        Vec3 vel = player.getDeltaMovement();
-        player.setDeltaMovement(vel.x + dirX * step, vel.y, vel.z + dirZ * step);
-    }
-
-    private static void instantLookAt(Player player, Vec3 targetPos) {
-        Vec3 eyePos = player.getEyePosition(1.0F);
-        double dx = targetPos.x - eyePos.x;
-        double dy = targetPos.y - eyePos.y;
-        double dz = targetPos.z - eyePos.z;
-        double horiz = Math.sqrt(dx * dx + dz * dz);
-
-        float targetYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
-        float targetPitch = Mth.clamp((float) (-Math.toDegrees(Math.atan2(dy, horiz))), -90.0F, 90.0F);
-
-        player.setYRot(targetYaw);
-        player.setXRot(targetPitch);
-        player.yRotO = targetYaw;
-        player.xRotO = targetPitch;
     }
 
     private static void snapLookAt(Player player, Vec3 targetPos, float factor) {
