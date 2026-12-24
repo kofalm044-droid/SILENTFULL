@@ -114,6 +114,9 @@ public class ExampleMod implements ClientModInitializer {
 	public static SwapMode activeSwapMode = SwapMode.TALISMAN_TO_SPHERE;
 	public static boolean colorFlowEnabled = true;
 	public static int flowSpeedLevel = 1;
+	public static boolean customColorsEnabled = false;
+	public static int customColorA = 0xFF38BDF8;
+	public static int customColorB = 0xFF8B5CF6;
 
 	public static boolean hudVisible = true;
 	public static boolean showWatermark = true;
@@ -521,6 +524,11 @@ public class ExampleMod implements ClientModInitializer {
 
 	private static int flowAccent(float phase, float alpha01) {
 		int alpha = Math.max(0, Math.min(255, Math.round(255 * alpha01)));
+		if (customColorsEnabled) {
+			if (!colorFlowEnabled) return (alpha << 24) | (customColorA & 0x00FFFFFF);
+			float t = (float) (0.5 + 0.5 * Math.sin(smoothFlowClock * 1.25F + phase));
+			return withAlpha(lerpColor(customColorA, customColorB, t), alpha / 255.0F);
+		}
 		if (!colorFlowEnabled) {
 			return (alpha << 24) | (activeTheme.baseBright & 0x00FFFFFF);
 		}
@@ -531,6 +539,11 @@ public class ExampleMod implements ClientModInitializer {
 
 	private static int flowDark(float phase, float alpha01) {
 		int alpha = Math.max(0, Math.min(255, Math.round(255 * alpha01)));
+		if (customColorsEnabled) {
+			if (!colorFlowEnabled) return (alpha << 24) | (customColorB & 0x00FFFFFF);
+			float t = (float) (0.5 + 0.5 * Math.sin(smoothFlowClock * 1.25F + phase + 1.1F));
+			return withAlpha(lerpColor(customColorB, customColorA, t), alpha / 255.0F);
+		}
 		if (!colorFlowEnabled) {
 			return (alpha << 24) | (activeTheme.baseDark & 0x00FFFFFF);
 		}
@@ -604,11 +617,13 @@ public class ExampleMod implements ClientModInitializer {
 
 	private void renderWatermark(Minecraft client, GuiGraphics graphics) {
 		String timeStr = LocalTime.now().format(DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH));
-		String text = "SILENT » " + client.player.getName().getString() + " » " + timeStr;
+		String uuid = client.player.getUUID().toString().replace("-", "");
+		String uid = uuid.substring(0, Math.min(6, uuid.length())).toUpperCase(Locale.ROOT);
+		String text = "CELESTIAL » " + client.player.getName().getString() + " » UID: " + uid + " » " + timeStr;
 		int h = 20;
-		int w = Math.max(150, client.font.width(text) + 24);
+		int w = Math.max(190, client.font.width(text) + 24);
 		drawGlowPill(graphics, 10, 10, w, h, 9, 0.0F, 1.0F);
-		graphics.drawString(client.font, text, 22, 16, TEXT_PRIMARY, true);
+		graphics.drawString(client.font, text, 18, 16, TEXT_PRIMARY, true);
 	}
 
 	private void renderSwapPill(Minecraft client, GuiGraphics graphics) {
@@ -674,21 +689,21 @@ public class ExampleMod implements ClientModInitializer {
 		float eased = easeOutCubic(targetAlpha);
 		int screenW = client.getWindow().getGuiScaledWidth();
 		int screenH = client.getWindow().getGuiScaledHeight();
-		int w = 186;
-		int h = 56;
+		int w = 250;
+		int h = 72;
 		int x = (screenW - w) / 2;
-		int y = Math.round(screenH - 118 + (1.0F - eased) * 10.0F);
+		int y = Math.round(screenH - 112 + (1.0F - eased) * 10.0F);
 
 		drawGlowPill(graphics, x, y, w, h, 9, 1.4F, eased);
 
 		float hitMix = Math.max(damageFlash, target.hurtTime > 0 ? 0.75F : 0.0F);
 		int avatarBg = hitMix > 0.05F ? lerpColor(activeTheme.glassInner, 0xE6B91C1C, hitMix) : activeTheme.glassInner;
-		graphics.fill(x + 8, y + 8, x + 48, y + 48, withAlpha(avatarBg, eased));
-		drawRectBorder(graphics, x + 8, y + 8, 40, 40, flowAccent(1.4F, eased));
-		graphics.drawCenteredString(client.font, getInitials(target.getName().getString()), x + 28, y + 24, withAlpha(TEXT_PRIMARY, eased));
+		graphics.fill(x + 8, y + 8, x + 54, y + 54, withAlpha(avatarBg, eased));
+		drawRectBorder(graphics, x + 8, y + 8, 46, 46, flowAccent(1.4F, eased));
+		graphics.drawCenteredString(client.font, getInitials(target.getName().getString()), x + 31, y + 27, withAlpha(TEXT_PRIMARY, eased));
 
-		int tx = x + 58;
-		graphics.drawString(client.font, trimToWidth(client.font, target.getName().getString(), w - 66), tx, y + 8, withAlpha(TEXT_PRIMARY, eased), true);
+		int tx = x + 66;
+		graphics.drawString(client.font, trimToWidth(client.font, target.getName().getString(), w - 74), tx, y + 10, withAlpha(TEXT_PRIMARY, eased), true);
 
 		float hp = Math.max(0.0F, target.getHealth());
 		float maxHp = Math.max(1.0F, target.getMaxHealth());
@@ -696,18 +711,18 @@ public class ExampleMod implements ClientModInitializer {
 		String hpText = abs > 0.05F
 				? String.format(Locale.ROOT, "HP: %.1f (+%.1f)", hp, abs)
 				: String.format(Locale.ROOT, "HP: %.1f", hp);
-		graphics.drawString(client.font, hpText, tx, y + 20, withAlpha(TEXT_MUTED, eased), true);
+		graphics.drawString(client.font, hpText, tx, y + 25, withAlpha(TEXT_MUTED, eased), true);
 
-		int barW = w - 68;
+		int barW = w - 82;
 		displayedHpRatio = damp(displayedHpRatio, Math.min(1.0F, hp / maxHp), 10.0F, dt);
-		drawRoundedBar(graphics, tx, y + 34, barW, 10, withAlpha(BAR_TRACK, eased));
+		drawRoundedBar(graphics, tx, y + 43, barW, 11, withAlpha(BAR_TRACK, eased));
 		int fillW = Math.round(barW * displayedHpRatio);
 		if (fillW > 0) {
-			drawGradientBar(graphics, tx, y + 34, fillW, 10, flowDark(1.2F, eased), flowAccent(2.4F, eased));
+			drawGradientBar(graphics, tx, y + 43, fillW, 11, flowDark(1.2F, eased), flowAccent(2.4F, eased));
 		}
 		if (abs > 0.05F) {
 			int absW = Math.min(barW, Math.max(2, Math.round(barW * (abs / maxHp))));
-			graphics.fill(tx, y + 32, tx + absW, y + 34, withAlpha(ABS_BAR, eased));
+			graphics.fill(tx, y + 41, tx + absW, y + 43, withAlpha(ABS_BAR, eased));
 		}
 	}
 
@@ -828,6 +843,8 @@ public class ExampleMod implements ClientModInitializer {
 		private final Screen parent;
 		private Tab activeTab = Tab.HUD;
 		private EditBox searchBox;
+		private EditBox customColorABox;
+		private EditBox customColorBBox;
 		private BindSlot listeningBind = null;
 
 		private float openProgress = 0.0F;
@@ -854,6 +871,16 @@ public class ExampleMod implements ClientModInitializer {
 			searchBox = new EditBox(this.font, left + sideW + 14, top + 12, panelW - sideW - 68, 22, Component.literal("Поиск"));
 			searchBox.setHint(Component.literal("Поиск"));
 			addRenderableWidget(searchBox);
+			customColorABox = new EditBox(this.font, left + sideW + 18, top + 66, 86, 20, Component.literal("Цвет 1"));
+			customColorABox.setMaxLength(7);
+			customColorABox.setValue(String.format("#%06X", customColorA & 0xFFFFFF));
+			customColorABox.setVisible(false);
+			addRenderableWidget(customColorABox);
+			customColorBBox = new EditBox(this.font, left + sideW + 116, top + 66, 86, 20, Component.literal("Цвет 2"));
+			customColorBBox.setMaxLength(7);
+			customColorBBox.setValue(String.format("#%06X", customColorB & 0xFFFFFF));
+			customColorBBox.setVisible(false);
+			addRenderableWidget(customColorBBox);
 		}
 
 		@Override
@@ -877,6 +904,21 @@ public class ExampleMod implements ClientModInitializer {
 				return true;
 			}
 
+			if (activeTab == Tab.THEMES) {
+				int panelW2 = Math.min(620, this.width - 24);
+				int left2 = (this.width - panelW2) / 2;
+				int top2 = (this.height - Math.min(340, this.height - 24)) / 2;
+				int bx = left2 + 148 + 14 + 214;
+				int by = top2 + 66;
+				if (mx >= bx && mx <= bx + 70 && my >= by && my <= by + 20) {
+					try {
+						customColorA = 0xFF000000 | Integer.parseInt(customColorABox.getValue().replace("#", ""), 16);
+						customColorB = 0xFF000000 | Integer.parseInt(customColorBBox.getValue().replace("#", ""), 16);
+						customColorsEnabled = true;
+					} catch (NumberFormatException ignored) { }
+					return true;
+				}
+			}
 			for (CardRect tab : tabRects) {
 				if (mx >= tab.x && mx <= tab.x + tab.w && my >= tab.y && my <= tab.y + tab.h) {
 					tab.action.run();
@@ -1005,11 +1047,24 @@ public class ExampleMod implements ClientModInitializer {
 			drawRectBorder(graphics, left + 10, exitY, sideW - 20, 22, withAlpha(0x443B3458, eased));
 			graphics.drawString(this.font, "⏻ Выйти", left + 18, exitY + 7, TEXT_MUTED, false);
 
+			// Поля пользовательских HEX-цветов во вкладке Themes
+			int contentX = left + sideW + 14;
+			boolean showColorFields = activeTab == Tab.THEMES;
+			if (customColorABox != null) customColorABox.setVisible(showColorFields);
+			if (customColorBBox != null) customColorBBox.setVisible(showColorFields);
+			if (showColorFields) {
+				graphics.drawString(this.font, "CUSTOM COLORS  |  HEX", contentX, top + 52, TEXT_MUTED, false);
+				graphics.fill(contentX + 214, top + 66, contentX + 284, top + 86, flowDark(0.4F, 0.8F));
+				drawRectBorder(graphics, contentX + 214, top + 66, 70, 20, flowAccent(0.4F, 0.9F));
+				graphics.drawCenteredString(this.font, "APPLY", contentX + 249, top + 72, TEXT_PRIMARY);
+				graphics.fill(contentX + 302, top + 66, contentX + 326, top + 86, customColorA);
+				graphics.fill(contentX + 330, top + 66, contentX + 354, top + 86, customColorB);
+			}
+
 			// Сетка карточек модулей (2 колонки, как в Celestial)
 			cards.clear();
 			String q = searchBox == null ? "" : searchBox.getValue().trim().toLowerCase(Locale.ROOT);
-			int contentX = left + sideW + 14;
-			int contentY = top + 46;
+			int contentY = top + (showColorFields ? 94 : 46);
 			int colGap = 12;
 			int cardW = (panelW - sideW - 28 - colGap) / 2;
 			int cardH = 54;
@@ -1081,6 +1136,7 @@ public class ExampleMod implements ClientModInitializer {
 				}
 			}
 			if (activeTab == Tab.THEMES || !q.isEmpty()) {
+				entries.add(new Object[]{"Custom Colors", "Использовать два своих HEX-цвета", customColorsEnabled ? "ON" : "OFF", customColorsEnabled, (Runnable) () -> customColorsEnabled = !customColorsEnabled});
 				for (ThemeMode t : ThemeMode.values()) {
 					entries.add(new Object[]{t.label, "Палитра переливания SILENT", activeTheme == t ? "ACTIVE" : "OFF", activeTheme == t, (Runnable) () -> activeTheme = t});
 				}
