@@ -36,7 +36,7 @@ public class ExampleMod implements ClientModInitializer {
         PEARL("Pearl from inventory", GLFW.GLFW_KEY_GRAVE_ACCENT),
         TRAP("FunTime: Trap", GLFW.GLFW_KEY_Z),
         DESOR("FunTime: Disorient", GLFW.GLFW_KEY_X),
-        PLAST("FunTime: Plast", GLFW.GLFW_KEY_C),
+        PLAST("FunTime: Charka (Berestya)", GLFW.GLFW_KEY_C),
         EXTRA("FunTime: Extra item", GLFW.GLFW_KEY_B);
 
         final String description;
@@ -66,6 +66,8 @@ public class ExampleMod implements ClientModInitializer {
     private static boolean hitThisFall;
     private static boolean pearlReturnSlot = true;
     private static final double AIR_RANGE = 3.6;
+    private static final double LOCK_TARGET_DISTANCE = 1.0;
+    private static final double LOCK_DISTANCE_DEADZONE = 0.15;
     private static final float MAX_STEP_YAW = 18.0F;
     private static final float MAX_STEP_PITCH = 12.0F;
 
@@ -126,7 +128,7 @@ public class ExampleMod implements ClientModInitializer {
             if (pressed(client, Bind.PEARL)) usePearlFromInventory(client);
             if (pressed(client, Bind.TRAP)) useFunTimeItem(client, "трап", "trap", "огнебор");
             if (pressed(client, Bind.DESOR)) useFunTimeItem(client, "дез", "дезориент", "disorient");
-            if (pressed(client, Bind.PLAST)) useFunTimeItem(client, "пласт", "plast", "блок");
+            if (pressed(client, Bind.PLAST)) useFunTimeItem(client, "берест", "чарк", "berest", "charka");
             if (pressed(client, Bind.EXTRA)) useFunTimeItem(client, "аура", "пыль", "стан", "взрыв");
 
             if (client.player == null || client.level == null || !airHelperEnabled) {
@@ -185,6 +187,7 @@ public class ExampleMod implements ClientModInitializer {
 
         if (airMode == AirMode.LOCK_HIT) {
             instantLookAt(player, aimPoint);
+            keepDistance(player, target, LOCK_TARGET_DISTANCE);
         }
 
         if (player.onGround() || hitThisFall || airCooldown > 0
@@ -202,6 +205,23 @@ public class ExampleMod implements ClientModInitializer {
         blockSprintAfterHit(client, player, 6);
         hitThisFall = true;
         airCooldown = weaponCooldown(player.getMainHandItem());
+    }
+
+    private static void keepDistance(Player player, LivingEntity target, double desiredDist) {
+        double dx = player.getX() - target.getX();
+        double dz = player.getZ() - target.getZ();
+        double dist = Math.sqrt(dx * dx + dz * dz);
+        if (dist < 1.0e-4) return;
+
+        double diff = dist - desiredDist;
+        if (Math.abs(diff) <= LOCK_DISTANCE_DEADZONE) return;
+
+        double dirX = dx / dist;
+        double dirZ = dz / dist;
+        double step = Mth.clamp(-diff * 0.25, -0.18, 0.18);
+
+        Vec3 vel = player.getDeltaMovement();
+        player.setDeltaMovement(vel.x + dirX * step, vel.y, vel.z + dirZ * step);
     }
 
     private static void instantLookAt(Player player, Vec3 targetPos) {
