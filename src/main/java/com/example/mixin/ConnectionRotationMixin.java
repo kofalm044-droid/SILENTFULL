@@ -18,31 +18,8 @@ public abstract class ConnectionRotationMixin {
             require = 0
     )
     private Packet<?> silent$overrideMovePacket(Packet<?> packet) {
-        if (!RotationManager.isActive() || !(packet instanceof ServerboundMovePlayerPacket move)) {
+        if (!RotationManager.isActive() || !(packet instanceof ServerboundMovePlayerPacket)) {
             return packet;
-        }
-
-        float yaw = RotationManager.getYaw();
-        float pitch = RotationManager.getPitch();
-
-        if (move instanceof ServerboundMovePlayerPacket.PosRot posRot) {
-            return new ServerboundMovePlayerPacket.PosRot(
-                    posRot.getX(0.0),
-                    posRot.getY(0.0),
-                    posRot.getZ(0.0),
-                    yaw,
-                    pitch,
-                    posRot.isOnGround(),
-                    posRot.horizontalCollision()
-            );
-        }
-        if (move instanceof ServerboundMovePlayerPacket.Rot rot) {
-            return new ServerboundMovePlayerPacket.Rot(
-                    yaw,
-                    pitch,
-                    rot.isOnGround(),
-                    rot.horizontalCollision()
-            );
         }
         return packet;
     }
