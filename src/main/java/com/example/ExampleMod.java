@@ -169,6 +169,7 @@ public class ExampleMod implements ClientModInitializer {
 
         if (airMode == AirMode.LOCK_HIT) {
             RotationManager.setLookAt(player, aimPoint, 1);
+            snapLookAt(player, aimPoint, 0.35F);
         } else if (airMode == AirMode.SNAP) {
             snapLookAt(player, aimPoint, 0.45F);
         } else if (airMode == AirMode.MATRIX_SNAP) {
