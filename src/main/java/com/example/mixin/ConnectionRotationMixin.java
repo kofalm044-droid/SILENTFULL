@@ -2,7 +2,6 @@ package com.example.mixin;
 
 import com.example.RotationManager;
 import net.minecraft.network.Connection;
-import net.minecraft.network.PacketSendListener;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import org.spongepowered.asm.mixin.Mixin;
@@ -13,11 +12,12 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 public abstract class ConnectionRotationMixin {
 
     @ModifyVariable(
-            method = "send(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketSendListener;)V",
+            method = "doSendPacket",
             at = @At("HEAD"),
-            argsOnly = true
+            argsOnly = true,
+            require = 0
     )
-    private Packet<?> silent$overrideMovePacket(Packet<?> packet, PacketSendListener listener) {
+    private Packet<?> silent$overrideMovePacket(Packet<?> packet) {
         if (!RotationManager.isActive() || !(packet instanceof ServerboundMovePlayerPacket move)) {
             return packet;
         }
