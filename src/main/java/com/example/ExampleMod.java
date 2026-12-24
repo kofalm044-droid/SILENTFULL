@@ -1,65 +1,4 @@
-private static final float MAX_STEP_YAW = 18.0F;
-    private static final float MAX_STEP_PITCH = 12.0F;
-
-    private static void tickAirHelper(Minecraft client, Player player) {
-        if (airCooldown > 0) airCooldown--;
-        if (player.onGround()) hitThisFall = false;
-        if (client.level == null || client.gameMode == null || client.screen != null) return;
-
-        double rangeSq = AIR_RANGE * AIR_RANGE;
-        LivingEntity target = client.level.getEntitiesOfClass(
-                LivingEntity.class,
-                player.getBoundingBox().inflate(AIR_RANGE),
-                entity -> entity.isAlive() && entity != player
-                        && entity.distanceToSqr(player) <= rangeSq
-                        && player.hasLineOfSight(entity)
-                        && (airMode == AirMode.SNAP || airMode == AirMode.LOCK_HIT || isTargetInView(client, player, entity)))
-                .stream().min(Comparator.comparingDouble(entity -> entity.distanceToSqr(player))).orElse(null);
-
-        if (target == null) return;
-
-        Vec3 aimPoint = target.getBoundingBox().getCenter();
-
-        // Плавное сопровождение в LOCK_HIT без двойного доворота за тик
-        if (airMode == AirMode.LOCK_HIT) {
-            snapLookAt(player, aimPoint, 0.28F);
-        }
-
-        if (player.onGround() || hitThisFall || airCooldown > 0
-                || player.getAttackStrengthScale(0.5F) < 0.88F || !canAirStrike(player)) return;
-
-        if (airMode == AirMode.SNAP) {
-            snapLookAt(player, aimPoint, 0.45F);
-        } else if (airMode == AirMode.MATRIX_SNAP) {
-            snapLookAt(player, aimPoint, 0.25F);
-        }
-
-        if (player.isSprinting()) player.setSprinting(false);
-        client.gameMode.attack(player, target);
-        player.swing(InteractionHand.MAIN_HAND);
-        hitThisFall = true;
-        airCooldown = weaponCooldown(player.getMainHandItem());
-    }
-
-    private static void snapLookAt(Player player, Vec3 targetPos, float factor) {
-        Vec3 eyePos = player.getEyePosition(1.0F);
-        double dx = targetPos.x - eyePos.x;
-        double dy = targetPos.y - eyePos.y;
-        double dz = targetPos.z - eyePos.z;
-        double horiz = Math.sqrt(dx * dx + dz * dz);
-
-        float targetYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
-        float targetPitch = (float) (-Math.toDegrees(Math.atan2(dy, horiz)));
-
-        float yawDiff = Mth.wrapDegrees(targetYaw - player.getYRot());
-        float pitchDiff = Mth.wrapDegrees(targetPitch - player.getXRot());
-
-        float yawStep = Mth.clamp(yawDiff * factor, -MAX_STEP_YAW, MAX_STEP_YAW);
-        float pitchStep = Mth.clamp(pitchDiff * factor, -MAX_STEP_PITCH, MAX_STEP_PITCH);
-
-        player.setYRot(player.getYRot() + yawStep);
-        player.setXRot(Mth.clamp(player.getXRot() + pitchStep, -90.0F, 90.0F));
-    }package com.example;
+package com.example;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
@@ -126,6 +65,8 @@ public class ExampleMod implements ClientModInitializer {
     private static boolean hitThisFall;
     private static boolean pearlReturnSlot = true;
     private static final double AIR_RANGE = 3.6;
+    private static final float MAX_STEP_YAW = 18.0F;
+    private static final float MAX_STEP_PITCH = 12.0F;
 
     @Override
     public void onInitializeClient() {
@@ -217,20 +158,19 @@ public class ExampleMod implements ClientModInitializer {
 
         if (target == null) return;
 
-        // В режиме LOCK_HIT камера всегда держится на цели, пока активен Air Helper
+        Vec3 aimPoint = target.getBoundingBox().getCenter();
+
         if (airMode == AirMode.LOCK_HIT) {
-            snapLookAt(player, target.getBoundingBox().getCenter(), 1.0F);
+            snapLookAt(player, aimPoint, 0.28F);
         }
 
         if (player.onGround() || hitThisFall || airCooldown > 0
                 || player.getAttackStrengthScale(0.5F) < 0.88F || !canAirStrike(player)) return;
 
         if (airMode == AirMode.SNAP) {
-            snapLookAt(player, target.getBoundingBox().getCenter(), 0.85F);
+            snapLookAt(player, aimPoint, 0.45F);
         } else if (airMode == AirMode.MATRIX_SNAP) {
-            snapLookAt(player, target.getBoundingBox().getCenter(), 0.45F);
-        } else if (airMode == AirMode.LOCK_HIT) {
-            snapLookAt(player, target.getBoundingBox().getCenter(), 1.0F);
+            snapLookAt(player, aimPoint, 0.25F);
         }
 
         if (player.isSprinting()) player.setSprinting(false);
@@ -253,8 +193,11 @@ public class ExampleMod implements ClientModInitializer {
         float yawDiff = Mth.wrapDegrees(targetYaw - player.getYRot());
         float pitchDiff = Mth.wrapDegrees(targetPitch - player.getXRot());
 
-        player.setYRot(player.getYRot() + yawDiff * factor);
-        player.setXRot(Mth.clamp(player.getXRot() + pitchDiff * factor, -90.0F, 90.0F));
+        float yawStep = Mth.clamp(yawDiff * factor, -MAX_STEP_YAW, MAX_STEP_YAW);
+        float pitchStep = Mth.clamp(pitchDiff * factor, -MAX_STEP_PITCH, MAX_STEP_PITCH);
+
+        player.setYRot(player.getYRot() + yawStep);
+        player.setXRot(Mth.clamp(player.getXRot() + pitchStep, -90.0F, 90.0F));
     }
 
     private static boolean isTargetInView(Minecraft client, Player player, LivingEntity target) {
