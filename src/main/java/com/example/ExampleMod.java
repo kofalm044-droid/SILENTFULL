@@ -678,14 +678,14 @@ public class ExampleMod implements ClientModInitializer {
 		if (showSwapStatus) { HudPart p = hudPart("Swap"); beginHudScale(graphics, p); renderSwapPill(client, graphics); endHudScale(graphics); }
 		if (showCombo) { HudPart p = hudPart("Combo"); beginHudScale(graphics, p); renderComboPill(client, graphics, dt); endHudScale(graphics); }
 		if (showPotions) { HudPart p = hudPart("Effects"); beginHudScale(graphics, p); renderPotionCards(client, graphics, dt); endHudScale(graphics); }
-		if (showTargetHud) { HudPart p = hudPart("Target"); if (p.x < 0) p.x = (client.getWindow().getGuiScaledWidth() - 250) / 2; if (p.y < 0) p.y = client.getWindow().getGuiScaledHeight() - 112; beginHudScale(graphics, p); renderTargetHud(client, graphics, dt); endHudScale(graphics); }
+		if (showTargetHud) { HudPart p = hudPart("Target"); if (p.x < 0) p.x = (client.getWindow().getGuiScaledWidth() - 286) / 2; if (p.y < 0) p.y = client.getWindow().getGuiScaledHeight() - 126; beginHudScale(graphics, p); renderTargetHud(client, graphics, dt); endHudScale(graphics); }
 	}
 
 	private void renderWatermark(Minecraft client, GuiGraphics graphics) {
 		String timeStr = LocalTime.now().format(DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH));
 		String uuid = client.player.getUUID().toString().replace("-", "");
 		String uid = uuid.substring(0, Math.min(6, uuid.length())).toUpperCase(Locale.ROOT);
-		String text = "CELESTIAL » " + client.player.getName().getString() + " » UID: " + uid + " » " + timeStr;
+		String text = "CELESTIAL / " + client.player.getName().getString() + " / UID: " + uid + " / " + timeStr;
 		int h = 20;
 		int w = Math.max(190, client.font.width(text) + 24);
 		HudPart p = hudPart("Watermark"); drawGlowPill(graphics, p.x, p.y, w, h, 10, 0.0F, 1.0F);
@@ -693,7 +693,7 @@ public class ExampleMod implements ClientModInitializer {
 	}
 
 	private void renderSwapPill(Minecraft client, GuiGraphics graphics) {
-		String text = "SWAP » " + activeSwapMode.label + " [" + lastSwapNote + "]";
+		String text = "SWAP / " + activeSwapMode.label + " [" + lastSwapNote + "]";
 		int w = client.font.width(text) + 22;
 		HudPart p = hudPart("Swap"); drawGlowPill(graphics, p.x, p.y, w, 20, 10, 0.45F, 1.0F);
 		graphics.drawString(client.font, text, p.x + 10, p.y + 6, TEXT_PRIMARY, true);
@@ -705,7 +705,7 @@ public class ExampleMod implements ClientModInitializer {
 			return;
 		}
 		float eased = easeOutCubic(comboAlpha);
-		String text = "COMBO » " + Math.max(1, comboCount) + "x";
+		String text = "COMBO / " + Math.max(1, comboCount) + "x";
 		int w = client.font.width(text) + 22;
 		HudPart p = hudPart("Combo"); int y = Math.round(p.y - (1.0F - eased) * 6.0F);
 		drawGlowPill(graphics, p.x, y, w, 20, 10, 0.8F, eased);
@@ -734,7 +734,7 @@ public class ExampleMod implements ClientModInitializer {
 			String title = formatEffectName(rawName, effect.getAmplifier());
 			String duration = formatDuration(effect.getDuration());
 
-			graphics.fill(part.x + 7, y + 7, part.x + 31, y + 31, withAlpha(activeTheme.glassInner, eased));
+			drawCircle(graphics, part.x + 19, y + 19, 13, withAlpha(activeTheme.glassInner, eased));
 			Identifier iconTexture = Identifier.fromNamespaceAndPath("minecraft", "textures/mob_effect/" + rawName + ".png");
 			graphics.blit(iconTexture, part.x + 10, y + 10, 0, 0, 18, 18, 18, 18);
 			graphics.drawString(client.font, trimToWidth(client.font, title, 96), part.x + 38, y + 7, withAlpha(TEXT_PRIMARY, eased), true);
@@ -749,56 +749,60 @@ public class ExampleMod implements ClientModInitializer {
 		targetAlpha = damp(targetAlpha, hasTarget ? 1.0F : 0.0F, 11.0F, dt);
 		damageFlash = damp(damageFlash, 0.0F, 9.5F, dt);
 
-		if (targetAlpha < 0.02F || target == null) {
-			return;
-		}
+		if (targetAlpha < 0.02F || target == null) return;
 		float eased = easeOutCubic(targetAlpha);
-		int screenW = client.getWindow().getGuiScaledWidth();
 		int screenH = client.getWindow().getGuiScaledHeight();
-		int w = 250;
-		int h = 72;
-		HudPart targetPart = hudPart("Target");
-		int x = targetPart.x < 0 ? (screenW - w) / 2 : targetPart.x;
-		int y = targetPart.y < 0 ? Math.round(screenH - 112 + (1.0F - eased) * 10.0F) : Math.round(targetPart.y + (1.0F - eased) * 10.0F);
+		int w = 286;
+		int h = 86;
+		HudPart part = hudPart("Target");
+		int x = part.x < 0 ? (client.getWindow().getGuiScaledWidth() - w) / 2 : part.x;
+		int y = part.y < 0 ? Math.round(screenH - 126 + (1.0F - eased) * 10.0F) : Math.round(part.y + (1.0F - eased) * 10.0F);
 
-		drawGlowPill(graphics, x, y, w, h, 9, 1.4F, eased);
+		drawRoundPanel(graphics, x, y, w, h, 13,
+				withAlpha(activeTheme.glassBg, eased), flowAccent(1.4F, 0.78F * eased));
+		graphics.fill(x + 12, y + 10, x + 15, y + h - 10, flowAccent(1.1F, eased));
 
 		float hitMix = Math.max(damageFlash, target.hurtTime > 0 ? 0.75F : 0.0F);
-		int avatarBg = hitMix > 0.05F ? lerpColor(activeTheme.glassInner, 0xE6B91C1C, hitMix) : activeTheme.glassInner;
-		graphics.fill(x + 8, y + 8, x + 54, y + 54, withAlpha(avatarBg, eased));
-		drawRectBorder(graphics, x + 8, y + 8, 46, 46, flowAccent(1.4F, eased));
-		graphics.drawCenteredString(client.font, getInitials(target.getName().getString()), x + 31, y + 27, withAlpha(TEXT_PRIMARY, eased));
+		int orbColor = hitMix > 0.05F ? lerpColor(0xFF20283B, 0xFFB91C3B, hitMix) : 0xFF20283B;
+		drawCircle(graphics, x + 39, y + 40, 22, withAlpha(flowAccent(1.4F, 0.95F * eased), eased));
+		drawCircle(graphics, x + 39, y + 40, 19, withAlpha(orbColor, eased));
+		graphics.drawCenteredString(client.font, getInitials(target.getName().getString()), x + 39, y + 35,
+				withAlpha(TEXT_PRIMARY, eased));
 
-		int tx = x + 66;
-		graphics.drawString(client.font, trimToWidth(client.font, target.getName().getString(), w - 74), tx, y + 10, withAlpha(TEXT_PRIMARY, eased), true);
+		int tx = x + 69;
+		String targetName = trimToWidth(client.font, target.getName().getString(), w - 88);
+		graphics.drawString(client.font, targetName, tx, y + 12, withAlpha(TEXT_PRIMARY, eased), true);
 
 		float hp = Math.max(0.0F, target.getHealth());
 		float maxHp = Math.max(1.0F, target.getMaxHealth());
-		float abs = Math.max(0.0F, target.getAbsorptionAmount());
-		String hpText = abs > 0.05F
-				? String.format(Locale.ROOT, "HP: %.1f (+%.1f)", hp, abs)
-				: String.format(Locale.ROOT, "HP: %.1f", hp);
-		graphics.drawString(client.font, hpText, tx, y + 25, withAlpha(TEXT_MUTED, eased), true);
+		float absorption = Math.max(0.0F, target.getAbsorptionAmount());
+		String hpText = String.format(Locale.ROOT, "%.1f / %.1f HP", hp, maxHp);
+		if (absorption > 0.05F) hpText += String.format(Locale.ROOT, "  +%.1f", absorption);
+		graphics.drawString(client.font, hpText, tx, y + 29, withAlpha(TEXT_MUTED, eased), false);
 
-		int barW = w - 82;
-		displayedHpRatio = damp(displayedHpRatio, Math.min(1.0F, hp / maxHp), 10.0F, dt);
-		drawRoundedBar(graphics, tx, y + 43, barW, 11, withAlpha(BAR_TRACK, eased));
-		int fillW = Math.round(barW * displayedHpRatio);
+		int barX = tx;
+		int barY = y + 52;
+		int barW = w - 88;
+		int barH = 10;
+		float hpRatio = Math.min(1.0F, hp / maxHp);
+		displayedHpRatio = damp(displayedHpRatio, hpRatio, 10.0F, dt);
+		drawRoundFill(graphics, barX, barY, barW, barH, 5, withAlpha(0xFF0B101B, eased));
+		int fillW = Math.round((barW - 2) * displayedHpRatio);
 		if (fillW > 0) {
-			drawGradientBar(graphics, tx, y + 43, fillW, 11, flowDark(1.2F, eased), flowAccent(2.4F, eased));
+			int leftColor = hpRatio <= 0.25F ? 0xFFFF5268 : 0xFF16B89A;
+			int rightColor = hpRatio <= 0.25F ? 0xFFFF8A50 : flowAccent(2.4F, 1.0F);
+			drawGradientBar(graphics, barX + 1, barY + 1, fillW, barH - 2,
+					withAlpha(leftColor, eased), withAlpha(rightColor, eased));
 		}
-		if (abs > 0.05F) {
-			int absW = Math.min(barW, Math.max(2, Math.round(barW * (abs / maxHp))));
-			graphics.fill(tx, y + 41, tx + absW, y + 43, withAlpha(ABS_BAR, eased));
+		if (absorption > 0.05F) {
+			graphics.drawString(client.font, "ABSORPTION", barX, y + 69, withAlpha(0xFFFFD36A, eased), false);
 		}
 	}
 
 	private static void drawGlowPill(GuiGraphics graphics, int x, int y, int w, int h, int radius, float phase, float alpha01) {
-		graphics.fill(x - 1, y - 1, x + w + 1, y + h + 1, flowAccent(phase + 0.4F, 0.18F * alpha01));
-		graphics.fill(x, y, x + w, y + h, withAlpha(activeTheme.glassBg, alpha01));
-		graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, withAlpha(activeTheme.glassInner, alpha01));
-		drawGradientBorder(graphics, x, y, w, h, phase, alpha01);
-		graphics.fill(x + radius, y, x + w - radius, y + 1, flowAccent(phase + 0.8F, alpha01));
+		drawRoundFill(graphics, x - 1, y - 1, w + 2, h + 2, radius + 1, flowAccent(phase + 0.4F, 0.16F * alpha01));
+		drawRoundPanel(graphics, x, y, w, h, radius, withAlpha(activeTheme.glassBg, alpha01), flowAccent(phase + 0.35F, 0.78F * alpha01));
+		drawRoundFill(graphics, x + radius, y, w - radius * 2, 1, 1, flowAccent(phase + 0.8F, 0.72F * alpha01));
 	}
 
 	private static void drawGradientBorder(GuiGraphics graphics, int x, int y, int w, int h, float phase, float alpha01) {
@@ -813,13 +817,32 @@ public class ExampleMod implements ClientModInitializer {
 	}
 
 	private static void drawSoftPanel(GuiGraphics g, int x, int y, int w, int h, int radius, int fill, int border) {
-		// Constant-time panel rendering; avoid per-pixel fill loops on every frame.
-		g.fill(x + radius, y, x + w - radius, y + h, fill);
-		g.fill(x, y + radius, x + w, y + h - radius, fill);
-		g.fill(x + radius, y, x + w - radius, y + 1, border);
-		g.fill(x + radius, y + h - 1, x + w - radius, y + h, border);
-		g.fill(x, y + radius, x + 1, y + h - radius, border);
-		g.fill(x + w - 1, y + radius, x + w, y + h - radius, border);
+		drawRoundPanel(g, x, y, w, h, radius, fill, border);
+	}
+
+	private static void drawRoundPanel(GuiGraphics g, int x, int y, int w, int h, int radius, int fill, int border) {
+		drawRoundFill(g, x, y, w, h, radius, border);
+		drawRoundFill(g, x + 1, y + 1, w - 2, h - 2, Math.max(2, radius - 1), fill);
+	}
+
+	private static void drawRoundFill(GuiGraphics g, int x, int y, int w, int h, int radius, int color) {
+		if (w <= 0 || h <= 0) return;
+		int r = Math.max(1, Math.min(radius, Math.min(w / 2, h / 2)));
+		g.fill(x + r, y, x + w - r, y + h, color);
+		g.fill(x, y + r, x + w, y + h - r, color);
+		for (int row = 0; row < r; row++) {
+			int dy = r - row;
+			int inset = Math.max(0, (int) Math.ceil(r - Math.sqrt((double) r * r - (double) dy * dy)));
+			g.fill(x + inset, y + row, x + w - inset, y + row + 1, color);
+			g.fill(x + inset, y + h - 1 - row, x + w - inset, y + h - row, color);
+		}
+	}
+
+	private static void drawCircle(GuiGraphics g, int centerX, int centerY, int radius, int color) {
+		for (int dy = -radius; dy <= radius; dy++) {
+			int half = (int) Math.floor(Math.sqrt((double) radius * radius - (double) dy * dy));
+			g.fill(centerX - half, centerY + dy, centerX + half + 1, centerY + dy + 1, color);
+		}
 	}
 
 	private static void drawRectBorder(GuiGraphics graphics, int x, int y, int w, int h, int color) {
@@ -830,19 +853,29 @@ public class ExampleMod implements ClientModInitializer {
 	}
 
 	private static void drawRoundedBar(GuiGraphics graphics, int x, int y, int w, int h, int color) {
-		graphics.fill(x + 2, y, x + w - 2, y + h, color);
-		graphics.fill(x, y + 2, x + w, y + h - 2, color);
-		graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, color);
+		drawRoundFill(graphics, x, y, w, h, Math.max(2, h / 2), color);
 	}
 
+	// A continuous gradient: every row is painted edge-to-edge, so the HP bar never looks segmented.
 	private static void drawGradientBar(GuiGraphics graphics, int x, int y, int w, int h, int left, int right) {
-		int steps = Math.max(1, Math.min(8, w));
-		for (int i = 0; i < steps; i++) {
-			float t0 = (float) i / steps;
-			float t1 = (float) (i + 1) / steps;
-			int sx0 = x + Math.round(w * t0);
-			int sx1 = x + Math.round(w * t1);
-			drawRoundedBar(graphics, sx0, y, Math.max(1, sx1 - sx0), h, lerpColor(left, right, (t0 + t1) * 0.5F));
+		if (w <= 0 || h <= 0) return;
+		int radius = Math.min(4, h / 2);
+		for (int row = 0; row < h; row++) {
+			int inset = 0;
+			if (row < radius || row >= h - radius) {
+				int dy = row < radius ? radius - row : row - (h - radius - 1);
+				inset = Math.max(0, (int) Math.ceil(radius - Math.sqrt((double) radius * radius - (double) (radius - dy) * (radius - dy))));
+			}
+			int rowX = x + inset;
+			int rowW = w - inset * 2;
+			int steps = Math.max(1, Math.min(32, rowW));
+			for (int i = 0; i < steps; i++) {
+				int sx0 = rowX + (rowW * i) / steps;
+				int sx1 = rowX + (rowW * (i + 1)) / steps;
+				if (sx1 <= sx0) continue;
+				float t = (i + 0.5F) / steps;
+				graphics.fill(sx0, y + row, sx1, y + row + 1, lerpColor(left, right, t));
+			}
 		}
 	}
 
@@ -870,7 +903,7 @@ public class ExampleMod implements ClientModInitializer {
 
 	private static String formatDuration(int ticks) {
 		if (ticks < 0) {
-			return "∞";
+			return "INF";
 		}
 		int totalSec = ticks / 20;
 		return String.format(Locale.ROOT, "%d:%02d", totalSec / 60, totalSec % 60);
@@ -884,43 +917,185 @@ public class ExampleMod implements ClientModInitializer {
 		if (font.width(text) <= maxWidth) {
 			return text;
 		}
-		String ellipsis = "…";
+		String ellipsis = "...";
 		int allowed = Math.max(0, maxWidth - font.width(ellipsis));
 		return font.substrByWidth(Component.literal(text), allowed).getString() + ellipsis;
 	}
 
 	public static class HudEditorScreen extends Screen {
-		private String selected = null; private int dragX, dragY; private final Screen parent;
+		private String selected = null;
+		private int dragX, dragY;
+		private final Screen parent;
 		private final String[] ids = {"Watermark", "Swap", "Combo", "Effects", "Target"};
-		protected HudEditorScreen(Screen parent) { super(Component.literal("HUD Editor")); this.parent = parent; }
-		@Override public void render(GuiGraphics g, int mx, int my, float pt) {
-			g.fill(0, 0, width, height, 0x99000000);
-			g.drawCenteredString(font, "HUD EDITOR  •  Перетаскивай элементы мышью", width / 2, 14, 0xFFFFFFFF);
-			for (String id : ids) { HudPart p = hudPart(id); int x = p.x < 0 ? (width - 250) / 2 : p.x; int y = p.y < 0 ? height - 112 : p.y; int w = id.equals("Target") ? 250 : id.equals("Effects") ? 142 : 130; int h = id.equals("Target") ? 72 : id.equals("Effects") ? 36 : 20;
-				int c = id.equals(selected) ? 0xCC9B6BFF : 0xAA252039; g.fill(x, y, x + w, y + h, c); drawRectBorder(g, x, y, w, h, 0xFFB78CFF); g.drawString(font, id + "  " + Math.round(p.scale * 100) + "%", x + 7, y + 6, 0xFFFFFFFF, true); }
-			g.drawCenteredString(font, "Кликни элемент, колесо: размер • ESC: закрыть", width / 2, height - 22, 0xFFE4D7FF); super.render(g, mx, my, pt);
+
+		protected HudEditorScreen(Screen parent) {
+			super(Component.literal("SILENT HUD Editor"));
+			this.parent = parent;
 		}
-		@Override public boolean mouseClicked(MouseButtonEvent e, boolean dbl) { if (e.button() != 0) return super.mouseClicked(e, dbl); for (int i = ids.length - 1; i >= 0; i--) { String id = ids[i]; HudPart p = hudPart(id); int x = p.x < 0 ? (width - 250) / 2 : p.x; int y = p.y < 0 ? height - 112 : p.y; int w = id.equals("Target") ? 250 : id.equals("Effects") ? 142 : 150; int h = id.equals("Target") ? 72 : 40; if (e.x() >= x && e.x() <= x + w && e.y() >= y && e.y() <= y + h) { selected = id; dragX = (int)e.x() - x; dragY = (int)e.y() - y; return true; } } return true; }
-		@Override public boolean mouseDragged(MouseButtonEvent e, double dx, double dy) { if (selected != null) { HudPart p = hudPart(selected); p.x = (int)e.x() - dragX; p.y = (int)e.y() - dragY; return true; } return super.mouseDragged(e, dx, dy); }
-		@Override public boolean mouseReleased(MouseButtonEvent e) { return super.mouseReleased(e); }
-		@Override public boolean mouseScrolled(double x, double y, double sx, double sy) { if (selected != null) { HudPart p = hudPart(selected); p.scale = Math.max(0.65F, Math.min(1.8F, p.scale + (sy > 0 ? 0.05F : -0.05F))); return true; } return super.mouseScrolled(x, y, sx, sy); }
-		@Override public boolean keyPressed(KeyEvent e) { if (e.key() == GLFW.GLFW_KEY_ESCAPE) { onClose(); return true; } return super.keyPressed(e); }
-		@Override public void onClose() { saveConfigIfChanged(); if (minecraft != null) minecraft.setScreen(parent); }
+
+		@Override
+		protected void init() {
+			HudPart target = hudPart("Target");
+			if (target.x < 0) target.x = (width - 286) / 2;
+			if (target.y < 0) target.y = height - 126;
+		}
+
+		private int previewWidth(String id) {
+			return switch (id) {
+				case "Watermark" -> 236;
+				case "Swap" -> 220;
+				case "Combo" -> 132;
+				case "Effects" -> 164;
+				default -> 286;
+			};
+		}
+
+		private int previewHeight(String id) {
+			if (id.equals("Effects")) {
+				Minecraft client = Minecraft.getInstance();
+				int count = client.player == null ? 1 : Math.max(1, Math.min(6, client.player.getActiveEffects().size()));
+				return count * 40;
+			}
+			return id.equals("Target") ? 86 : 24;
+		}
+
+		private void drawPreview(GuiGraphics g, String id, HudPart part) {
+			int x = part.x;
+			int y = part.y;
+			int w = previewWidth(id);
+			int h = previewHeight(id);
+			boolean active = id.equals(selected);
+			beginHudScale(g, part);
+			if (!id.equals("Effects")) {
+				drawRoundPanel(g, x, y, w, h, h / 2, withAlpha(activeTheme.glassBg, 0.96F),
+						active ? flowAccent(1.0F, 1.0F) : flowAccent(0.6F, 0.75F));
+			}
+			switch (id) {
+				case "Watermark" -> g.drawString(font, "SILENT CLIENT   /   PLAYER   /   12:48", x + 10, y + 8, TEXT_PRIMARY, true);
+				case "Swap" -> g.drawString(font, "AUTOSWAP   /   TALISMAN", x + 10, y + 8, TEXT_PRIMARY, true);
+				case "Combo" -> g.drawString(font, "COMBO   5x", x + 10, y + 8, TEXT_PRIMARY, true);
+				case "Effects" -> {
+					Minecraft client = Minecraft.getInstance();
+					List<MobEffectInstance> effects = client.player == null ? List.of() : new ArrayList<>(client.player.getActiveEffects());
+					int count = Math.max(1, Math.min(6, effects.size()));
+					for (int i = 0; i < count; i++) {
+						int cy = y + i * 40;
+						drawRoundPanel(g, x, cy, 142, 36, 11, withAlpha(activeTheme.glassBg, 0.96F), flowAccent(i * 0.55F, active ? 1.0F : 0.75F));
+						drawCircle(g, x + 20, cy + 18, 12, flowAccent(i * 0.6F, 0.95F));
+						String title = i < effects.size() ? formatEffectName(effects.get(i).getEffect().unwrapKey().map(key -> key.identifier().getPath()).orElse("effect"), effects.get(i).getAmplifier()) : "Strength II";
+						String duration = i < effects.size() ? formatDuration(effects.get(i).getDuration()) : "2:34";
+						g.drawCenteredString(font, "II", x + 20, cy + 13, TEXT_PRIMARY);
+						g.drawString(font, trimToWidth(font, title, 96), x + 39, cy + 7, TEXT_PRIMARY, true);
+						g.drawString(font, duration, x + 39, cy + 20, TEXT_MUTED, false);
+					}
+				}
+				case "Target" -> {
+					drawCircle(g, x + 39, y + 40, 21, flowAccent(1.2F, 0.95F));
+					drawCircle(g, x + 39, y + 40, 18, 0xFF20283B);
+					g.drawCenteredString(font, "OP", x + 39, y + 35, TEXT_PRIMARY);
+					g.drawString(font, "Opponent", x + 69, y + 12, TEXT_PRIMARY, true);
+					g.drawString(font, "18.0 / 20.0 HP", x + 69, y + 29, TEXT_MUTED, false);
+					drawRoundFill(g, x + 69, y + 52, w - 88, 10, 5, 0xFF0B101B);
+					drawGradientBar(g, x + 70, y + 53, w - 91, 8, 0xFF16B89A, flowAccent(2.4F, 1.0F));
+				}
+			}
+			if (active) {
+				drawRoundPanel(g, x - 3, y - 3, w + 6, h + 6, h / 2 + 3, 0x00000000, flowAccent(1.7F, 1.0F));
+				drawCircle(g, x + w - 5, y + 5, 5, flowAccent(2.0F, 1.0F));
+			}
+			endHudScale(g);
+		}
+
+		@Override
+		public void render(GuiGraphics g, int mx, int my, float pt) {
+			// Keep the opened chat visible underneath the editor; J opens this editor from chat.
+			if (parent != null) parent.render(g, mx, my, pt);
+			g.fill(0, 0, width, height, 0x73060912);
+			drawRoundPanel(g, 12, 12, 310, 50, 13, 0xEA101725, flowAccent(0.4F, 0.85F));
+			g.drawString(font, "SILENT  /  РЕДАКТОР HUD", 27, 22, TEXT_PRIMARY, true);
+			g.drawString(font, "ЗАЖМИ ЛКМ И ПЕРЕТАСКИВАЙ   /   КОЛЕСО МЕНЯЕТ РАЗМЕР", 27, 38, TEXT_MUTED, false);
+
+			for (String id : ids) drawPreview(g, id, hudPart(id));
+
+			String selectedText = selected == null ? "Select a HUD element" : selected + "  |  " + Math.round(hudPart(selected).scale * 100.0F) + "%";
+			drawRoundPanel(g, 12, height - 48, 310, 34, 11, 0xE9101725, flowAccent(1.1F, 0.65F));
+			g.drawString(font, selectedText, 25, height - 36, TEXT_PRIMARY, true);
+			g.drawCenteredString(font, "ЛКМ + ПЕРЕТАСКИВАНИЕ: ДВИЖЕНИЕ     КОЛЕСО: РАЗМЕР     R: СБРОС     ESC: ВЫХОД", width / 2, height - 18, 0xFFE8EAF4);
+			super.render(g, mx, my, pt);
+		}
+
+		@Override
+		public boolean mouseClicked(MouseButtonEvent e, boolean dbl) {
+			if (e.button() != 0) return super.mouseClicked(e, dbl);
+			for (int i = ids.length - 1; i >= 0; i--) {
+				String id = ids[i];
+				HudPart part = hudPart(id);
+				int w = Math.round(previewWidth(id) * part.scale);
+				int h = Math.round(previewHeight(id) * part.scale);
+				if (e.x() >= part.x - 3 && e.x() <= part.x + w + 3 && e.y() >= part.y - 3 && e.y() <= part.y + h + 3) {
+					selected = id;
+					dragX = (int) e.x() - part.x;
+					dragY = (int) e.y() - part.y;
+					return true;
+				}
+			}
+			selected = null;
+			return true;
+		}
+
+		@Override
+		public boolean mouseDragged(MouseButtonEvent e, double dx, double dy) {
+			if (selected != null) {
+				HudPart part = hudPart(selected);
+				int w = Math.round(previewWidth(selected) * part.scale);
+				int h = Math.round(previewHeight(selected) * part.scale);
+				part.x = Math.max(0, Math.min(width - w, (int) e.x() - dragX));
+				part.y = Math.max(0, Math.min(height - h, (int) e.y() - dragY));
+				return true;
+			}
+			return super.mouseDragged(e, dx, dy);
+		}
+
+		@Override
+		public boolean mouseReleased(MouseButtonEvent e) {
+			saveConfigIfChanged();
+			return super.mouseReleased(e);
+		}
+
+		@Override
+		public boolean mouseScrolled(double x, double y, double sx, double sy) {
+			if (selected != null && sy != 0) {
+				HudPart part = hudPart(selected);
+				part.scale = Math.max(0.55F, Math.min(2.4F, part.scale + (sy > 0 ? 0.05F : -0.05F)));
+				saveConfigIfChanged();
+				return true;
+			}
+			return super.mouseScrolled(x, y, sx, sy);
+		}
+
+		@Override
+		public boolean keyPressed(KeyEvent e) {
+			if (e.key() == GLFW.GLFW_KEY_ESCAPE) { onClose(); return true; }
+			if (e.key() == GLFW.GLFW_KEY_R && selected != null) {
+				hudPart(selected).scale = 1.0F;
+				saveConfigIfChanged();
+				return true;
+			}
+			return super.keyPressed(e);
+		}
+
+		@Override
+		public void onClose() {
+			saveConfigIfChanged();
+			if (minecraft != null) minecraft.setScreen(parent);
+		}
 	}
 
 	public static class SilentMenuScreen extends Screen {
 		private enum Tab {
-			HUD("HUD", true),
-			FUNTIME("FunTime", true),
-			BINDS("Binds", true),
-			THEMES("Themes", false);
-
+			HUD("HUD"), FUNTIME("FunTime"), BINDS("Binds"), THEMES("Themes");
 			final String label;
-			final boolean mainGroup;
-			Tab(String label, boolean mainGroup) {
-				this.label = label;
-				this.mainGroup = mainGroup;
-			}
+			Tab(String label) { this.label = label; }
 		}
 
 		private record CardRect(int x, int y, int w, int h, Runnable action, String title, String sub, String badge, boolean active) {}
@@ -931,7 +1106,6 @@ public class ExampleMod implements ClientModInitializer {
 		private EditBox customColorABox;
 		private EditBox customColorBBox;
 		private BindSlot listeningBind = null;
-
 		private float openProgress = 0.0F;
 		private float tabIndicatorY = 0.0F;
 		private float targetScroll = 0.0F;
@@ -940,28 +1114,32 @@ public class ExampleMod implements ClientModInitializer {
 		private final List<CardRect> tabRects = new ArrayList<>();
 
 		protected SilentMenuScreen(Screen parent) {
-			super(Component.literal("SILENT"));
+			super(Component.literal("SILENT CLIENT"));
 			this.parent = parent;
 		}
+
+		private int panelWidth() { return Math.min(780, width - 32); }
+		private int panelHeight() { return Math.min(450, height - 32); }
+		private int panelLeft() { return (width - panelWidth()) / 2; }
+		private int panelTop() { return (height - panelHeight()) / 2; }
+		private int sidebarWidth() { return 184; }
+		private int contentX() { return panelLeft() + sidebarWidth() + 22; }
 
 		@Override
 		protected void init() {
 			clearWidgets();
-			int panelW = Math.min(700, this.width - 32);
-			int panelH = Math.min(390, this.height - 32);
-			int left = (this.width - panelW) / 2;
-			int top = (this.height - panelH) / 2;
-			int sideW = 164;
-
-			searchBox = new EditBox(this.font, left + sideW + 14, top + 12, panelW - sideW - 68, 22, Component.literal("Поиск"));
-			searchBox.setHint(Component.literal("Поиск"));
+			int left = panelLeft();
+			int top = panelTop();
+			int sx = contentX();
+			searchBox = new EditBox(font, sx, top + 17, Math.max(130, panelWidth() - sidebarWidth() - 190), 23, Component.literal("Поиск модулей"));
+			searchBox.setHint(Component.literal("Поиск модулей..."));
 			addRenderableWidget(searchBox);
-			customColorABox = new EditBox(this.font, left + sideW + 18, top + 66, 86, 20, Component.literal("Цвет 1"));
+			customColorABox = new EditBox(font, sx, top + 103, 88, 21, Component.literal("Color A"));
 			customColorABox.setMaxLength(7);
 			customColorABox.setValue(String.format("#%06X", customColorA & 0xFFFFFF));
 			customColorABox.setVisible(false);
 			addRenderableWidget(customColorABox);
-			customColorBBox = new EditBox(this.font, left + sideW + 116, top + 66, 86, 20, Component.literal("Цвет 2"));
+			customColorBBox = new EditBox(font, sx + 98, top + 103, 88, 21, Component.literal("Color B"));
 			customColorBBox.setMaxLength(7);
 			customColorBBox.setValue(String.format("#%06X", customColorB & 0xFFFFFF));
 			customColorBBox.setVisible(false);
@@ -970,36 +1148,27 @@ public class ExampleMod implements ClientModInitializer {
 
 		@Override
 		public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-			if (super.mouseClicked(event, doubleClick)) {
-				return true;
-			}
-			if (event.button() != 0) {
-				return false;
-			}
+			if (super.mouseClicked(event, doubleClick)) return true;
+			if (event.button() != 0) return false;
 			double mx = event.x();
 			double my = event.y();
-
-			int panelW = Math.min(700, this.width - 32);
-			int panelH = Math.min(390, this.height - 32);
-			int left = (this.width - panelW) / 2;
-			int top = (this.height - panelH) / 2;
-			int exitY = top + panelH - 30;
-			if (mx >= left + 10 && mx <= left + 138 && my >= exitY && my <= exitY + 22) {
+			int left = panelLeft();
+			int top = panelTop();
+			int panelH = panelHeight();
+			int exitY = top + panelH - 48;
+			if (mx >= left + 18 && mx <= left + sidebarWidth() - 18 && my >= exitY && my <= exitY + 30) {
 				onClose();
 				return true;
 			}
-
 			if (activeTab == Tab.THEMES) {
-				int panelW2 = Math.min(620, this.width - 24);
-				int left2 = (this.width - panelW2) / 2;
-				int top2 = (this.height - Math.min(340, this.height - 24)) / 2;
-				int bx = left2 + 148 + 14 + 214;
-				int by = top2 + 66;
-				if (mx >= bx && mx <= bx + 70 && my >= by && my <= by + 20) {
+				int ax = contentX() + 196;
+				int ay = top + 103;
+				if (mx >= ax && mx <= ax + 70 && my >= ay && my <= ay + 22) {
 					try {
 						customColorA = 0xFF000000 | Integer.parseInt(customColorABox.getValue().replace("#", ""), 16);
 						customColorB = 0xFF000000 | Integer.parseInt(customColorBBox.getValue().replace("#", ""), 16);
 						customColorsEnabled = true;
+						saveConfigIfChanged();
 					} catch (NumberFormatException ignored) { }
 					return true;
 				}
@@ -1007,12 +1176,14 @@ public class ExampleMod implements ClientModInitializer {
 			for (CardRect tab : tabRects) {
 				if (mx >= tab.x && mx <= tab.x + tab.w && my >= tab.y && my <= tab.y + tab.h) {
 					tab.action.run();
+					saveConfigIfChanged();
 					return true;
 				}
 			}
 			for (CardRect card : cards) {
 				if (mx >= card.x && mx <= card.x + card.w && my >= card.y && my <= card.y + card.h) {
 					card.action.run();
+					saveConfigIfChanged();
 					return true;
 				}
 			}
@@ -1025,9 +1196,8 @@ public class ExampleMod implements ClientModInitializer {
 				if (event.key() != GLFW.GLFW_KEY_ESCAPE) {
 					listeningBind.keyCode = event.key();
 					KeyMapping km = keyMappings.get(listeningBind);
-					if (km != null) {
-						km.setKey(InputConstants.Type.KEYSYM.getOrCreate(event.key()));
-					}
+					if (km != null) km.setKey(InputConstants.Type.KEYSYM.getOrCreate(event.key()));
+					saveConfigIfChanged();
 				}
 				listeningBind = null;
 				return true;
@@ -1038,208 +1208,188 @@ public class ExampleMod implements ClientModInitializer {
 		@Override
 		public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
 			if (scrollY != 0) {
-				targetScroll = Math.max(0.0F, targetScroll - (float) scrollY * 52.0F);
+				targetScroll = Math.max(0.0F, targetScroll - (float) scrollY * 60.0F);
 				return true;
 			}
 			return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
 		}
 
 		@Override
-		public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+		public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
 			float dt = frameDeltaSec();
 			tickFlowClock(dt);
-			openProgress = damp(openProgress, 1.0F, 14.0F, dt);
-			smoothScroll = damp(smoothScroll, targetScroll, 16.0F, dt);
+			openProgress = damp(openProgress, 1.0F, 13.0F, dt);
+			smoothScroll = damp(smoothScroll, targetScroll, 15.0F, dt);
+			float a = easeOutCubic(openProgress);
+			g.fill(0, 0, width, height, withAlpha(0xE8060912, 0.94F * a));
 
-			float eased = easeOutCubic(openProgress);
-			graphics.fill(0, 0, this.width, this.height, withAlpha(0xB805040C, eased));
+			int panelW = panelWidth();
+			int panelH = panelHeight();
+			int left = panelLeft();
+			int top = Math.round(panelTop() + (1.0F - a) * 13.0F);
+			int sideW = sidebarWidth();
+			int cx = left + sideW + 22;
 
-			int panelW = Math.min(700, this.width - 32);
-			int panelH = Math.min(390, this.height - 32);
-			int left = (this.width - panelW) / 2;
-			int top = Math.round((this.height - panelH) / 2.0F + (1.0F - eased) * 10.0F);
-			int sideW = 164;
+			// Floating window with broad corners, layered depth and a subtle accent rail.
+			drawRoundPanel(g, left, top, panelW, panelH, 18, withAlpha(0xF20D121F, a), flowAccent(0.35F, 0.72F * a));
+			drawRoundFill(g, left + 8, top + 8, sideW + 5, panelH - 16, 15, withAlpha(0xF70A0F1A, a));
+			g.fill(left + sideW + 13, top + 22, left + sideW + 14, top + panelH - 22, withAlpha(0x334C5A77, a));
+			drawRoundFill(g, left + 20, top + 20, 43, 43, 14, flowDark(0.2F, a));
+			drawRoundFill(g, left + 22, top + 22, 39, 39, 13, withAlpha(0xFF111827, a));
+			drawCircle(g, left + 41, top + 41, 12, flowAccent(0.4F, a));
+			g.drawCenteredString(font, "S", left + 41, top + 34, TEXT_PRIMARY);
+			g.drawString(font, "SILENT", left + 73, top + 25, TEXT_PRIMARY, true);
+			g.drawString(font, "CLIENT  /  CONTROL HUB", left + 73, top + 41, withAlpha(TEXT_MUTED, a), false);
 
-			// Внешний закрывающий квадрат слева сверху (как на референсе)
-			graphics.fill(left - 34, top, left - 8, top + 26, withAlpha(0xE6141222, eased));
-			drawRectBorder(graphics, left - 34, top, 26, 26, withAlpha(0x664A426E, eased));
-			graphics.drawCenteredString(this.font, "X", left - 21, top + 9, TEXT_PRIMARY);
-
-			// Основная панель в стиле Celka / Celestial
-			drawSoftPanel(graphics, left, top, panelW, panelH, 12, withAlpha(0xF212101E, eased), flowAccent(0.35F, 0.55F * eased));
-
-			// Левый сайдбар
-			graphics.fill(left, top, left + sideW, top + panelH, withAlpha(0xF80D0B16, eased));
-			graphics.fill(left + sideW, top, left + sideW + 1, top + panelH, withAlpha(0x553B3458, eased));
-
-			// Логотип и бренд SILENT
-			graphics.fill(left + 12, top + 12, left + 38, top + 38, flowDark(0.2F, 0.55F * eased));
-			drawRectBorder(graphics, left + 12, top + 12, 26, 26, flowAccent(0.1F, 0.85F * eased));
-			graphics.drawCenteredString(this.font, "S", left + 25, top + 21, TEXT_PRIMARY);
-			graphics.drawString(this.font, "CelkaRecode", left + 45, top + 16, TEXT_PRIMARY, true);
-			graphics.drawString(this.font, "R-Shift", left + 45, top + 28, flowAccent(0.0F, eased), false);
-
-			// Правые кнопки панели (пресет / поток)
-			int toolsX = left + panelW - 56;
-			graphics.fill(toolsX, top + 12, toolsX + 22, top + 34, withAlpha(0xE61C182E, eased));
-			drawRectBorder(graphics, toolsX, top + 12, 22, 22, withAlpha(0x554B4370, eased));
-			graphics.drawCenteredString(this.font, "F", toolsX + 11, top + 19, flowAccent(0.4F, eased));
-
-			graphics.fill(toolsX + 26, top + 12, toolsX + 48, top + 34, withAlpha(0xE61C182E, eased));
-			drawRectBorder(graphics, toolsX + 26, top + 12, 22, 22, withAlpha(0x554B4370, eased));
-			graphics.drawCenteredString(this.font, "...", toolsX + 37, top + 19, TEXT_MUTED);
-
-			// Группы вкладок (Основные / Другие)
+			// Sidebar categories.
 			tabRects.clear();
-			int yCursor = top + 54;
-			graphics.drawString(this.font, "Основные", left + 14, yCursor, withAlpha(0xFF6F6B85, eased), false);
-			yCursor += 15;
-
+			int navY = top + 100;
+			g.drawString(font, "РАЗДЕЛЫ", left + 22, navY - 17, withAlpha(0xFF75829B, a), false);
 			for (Tab tab : Tab.values()) {
-				if (tab == Tab.THEMES) {
-					yCursor += 10;
-					graphics.drawString(this.font, "Другие", left + 14, yCursor, withAlpha(0xFF6F6B85, eased), false);
-					yCursor += 15;
-				}
-				boolean selected = tab == activeTab;
-				if (selected) {
-					tabIndicatorY = tabIndicatorY == 0.0F ? yCursor : damp(tabIndicatorY, yCursor, 18.0F, dt);
-				}
-				int ty = yCursor;
-				tabRects.add(new CardRect(left + 10, ty, sideW - 20, 26, () -> {
+				boolean active = tab == activeTab;
+				int ty = navY;
+				if (active) tabIndicatorY = tabIndicatorY == 0.0F ? ty : damp(tabIndicatorY, ty, 17.0F, dt);
+				tabRects.add(new CardRect(left + 17, ty, sideW - 34, 34, () -> {
 					activeTab = tab;
 					targetScroll = 0.0F;
+					smoothScroll = 0.0F;
 					listeningBind = null;
-				}, tab.label, "", "", selected));
-				yCursor += 31;
+				}, tab.label, "", "", active));
+				navY += 42;
 			}
-
-			// Фиолетово-сиреневая капсула активной вкладки
-			int indY = Math.round(tabIndicatorY);
-			graphics.fill(left + 10, indY, left + sideW - 10, indY + 26, flowDark(0.3F, 0.72F * eased));
-			drawRectBorder(graphics, left + 10, indY, sideW - 20, 26, flowAccent(0.6F, 0.85F * eased));
-
+			drawRoundFill(g, left + 17, Math.round(tabIndicatorY), sideW - 34, 34, 11, flowDark(0.45F, 0.78F * a));
+			drawRoundPanel(g, left + 17, Math.round(tabIndicatorY), sideW - 34, 34, 11, 0x00000000, flowAccent(0.7F, 0.65F * a));
 			for (CardRect tab : tabRects) {
-				boolean hov = mouseX >= tab.x && mouseX <= tab.x + tab.w && mouseY >= tab.y && mouseY <= tab.y + tab.h;
-				int col = tab.active ? TEXT_PRIMARY : (hov ? flowAccent(0.4F, eased) : TEXT_MUTED);
-				graphics.drawString(this.font, "> " + tab.title, tab.x + 10, tab.y + 9, col, tab.active);
+				boolean hover = mouseX >= tab.x && mouseX <= tab.x + tab.w && mouseY >= tab.y && mouseY <= tab.y + tab.h;
+				int color = tab.active ? TEXT_PRIMARY : (hover ? flowAccent(0.2F, a) : TEXT_MUTED);
+				g.drawString(font, tab.title, tab.x + 15, tab.y + 12, color, tab.active);
 			}
 
-			// Кнопка Выйти внизу сайдбара
-			int exitY = top + panelH - 30;
-			graphics.fill(left + 10, exitY, left + sideW - 10, exitY + 22, withAlpha(0xCC191529, eased));
-			drawRectBorder(graphics, left + 10, exitY, sideW - 20, 22, withAlpha(0x443B3458, eased));
-			graphics.drawString(this.font, "X  Выйти", left + 18, exitY + 7, TEXT_MUTED, false);
+			// Sidebar footer.
+			int footerY = top + panelH - 91;
+			drawRoundFill(g, left + 17, footerY, sideW - 34, 45, 11, withAlpha(0xB9161E2C, a));
+			g.drawString(font, "RSHIFT", left + 29, footerY + 9, flowAccent(0.4F, a), true);
+			g.drawString(font, "ОТКРЫТЬ МЕНЮ", left + 83, footerY + 9, TEXT_MUTED, false);
+			g.drawString(font, "J", left + 29, footerY + 25, flowAccent(1.2F, a), true);
+			g.drawString(font, "РЕДАКТОР HUD", left + 83, footerY + 25, TEXT_MUTED, false);
+			int exitY = top + panelH - 38;
+			drawRoundFill(g, left + 17, exitY, sideW - 34, 26, 10, withAlpha(0xFF171E2B, a));
+			g.drawString(font, "ЗАКРЫТЬ МЕНЮ", left + 29, exitY + 9, withAlpha(TEXT_MUTED, a), false);
 
-			// Поля пользовательских HEX-цветов во вкладке Themes
-			int contentX = left + sideW + 14;
-			boolean showColorFields = activeTab == Tab.THEMES;
-			if (customColorABox != null) customColorABox.setVisible(showColorFields);
-			if (customColorBBox != null) customColorBBox.setVisible(showColorFields);
-			if (showColorFields) {
-				graphics.drawString(this.font, "CUSTOM COLORS  |  HEX", contentX, top + 52, TEXT_MUTED, false);
-				graphics.fill(contentX + 214, top + 66, contentX + 284, top + 86, flowDark(0.4F, 0.8F));
-				drawRectBorder(graphics, contentX + 214, top + 66, 70, 20, flowAccent(0.4F, 0.9F));
-				graphics.drawCenteredString(this.font, "APPLY", contentX + 249, top + 72, TEXT_PRIMARY);
-				graphics.fill(contentX + 302, top + 66, contentX + 326, top + 86, customColorA);
-				graphics.fill(contentX + 330, top + 66, contentX + 354, top + 86, customColorB);
+			// Header, current section and search.
+			String header = switch (activeTab) {
+				case HUD -> "МОДУЛИ HUD";
+				case FUNTIME -> "ИНСТРУМЕНТЫ FUNTIME";
+				case BINDS -> "КЛАВИШИ";
+				case THEMES -> "ВНЕШНИЙ ВИД";
+			};
+			g.drawString(font, header, cx, top + 55, TEXT_PRIMARY, true);
+			g.drawString(font, "Настрой внешний вид и функции клиента", cx, top + 69, TEXT_MUTED, false);
+			if (searchBox != null) {
+				searchBox.setX(cx + panelW - sideW - 210);
+				searchBox.setY(top + 23);
+				searchBox.setWidth(180);
 			}
 
-			// Сетка карточек модулей (2 колонки, как в Celestial)
+			boolean themes = activeTab == Tab.THEMES;
+			if (customColorABox != null) customColorABox.setVisible(themes);
+			if (customColorBBox != null) customColorBBox.setVisible(themes);
+			if (themes) {
+				g.drawString(font, "СВОЯ ЦВЕТОВАЯ ПАЛИТРА", cx, top + 87, withAlpha(TEXT_MUTED, a), false);
+				customColorABox.setX(cx);
+				customColorABox.setY(top + 103);
+				customColorBBox.setX(cx + 98);
+				customColorBBox.setY(top + 103);
+				drawRoundFill(g, cx + 196, top + 103, 70, 22, 8, flowDark(0.4F, 0.9F * a));
+				g.drawCenteredString(font, "APPLY", cx + 231, top + 110, TEXT_PRIMARY);
+				drawRoundFill(g, cx + 278, top + 103, 23, 22, 7, customColorA);
+				drawRoundFill(g, cx + 306, top + 103, 23, 22, 7, customColorB);
+			}
+
 			cards.clear();
-			String q = searchBox == null ? "" : searchBox.getValue().trim().toLowerCase(Locale.ROOT);
-			int contentY = top + (showColorFields ? 94 : 46);
-			int colGap = 12;
-			int cardW = (panelW - sideW - 28 - colGap) / 2;
-			int cardH = 54;
-			int rowGap = 10;
-
-			List<CardRect> defs = buildDefinitions(contentX, contentY, cardW, cardH, rowGap, q);
-			int totalRows = (defs.size() + 1) / 2;
-			int maxScroll = Math.max(0, totalRows * (cardH + rowGap) - (panelH - 58));
+			String query = searchBox == null ? "" : searchBox.getValue().trim().toLowerCase(Locale.ROOT);
+			int contentY = top + (themes ? 142 : 91);
+			int gap = 12;
+			int cardW = (panelW - sideW - 64 - gap) / 2;
+			int cardH = 66;
+			List<CardRect> definitions = buildDefinitions(cx, contentY, cardW, cardH, gap, query);
+			int rows = (definitions.size() + 1) / 2;
+			int visibleH = top + panelH - 22 - contentY;
+			int maxScroll = Math.max(0, rows * (cardH + gap) - visibleH);
 			targetScroll = Math.min(targetScroll, maxScroll);
 
-			graphics.enableScissor(contentX - 2, contentY - 2, left + panelW - 10, top + panelH - 10);
-			for (CardRect def : defs) {
+			g.enableScissor(cx - 2, contentY - 2, left + panelW - 15, top + panelH - 14);
+			for (CardRect def : definitions) {
 				int y = def.y - Math.round(smoothScroll);
-				boolean hov = mouseX >= def.x && mouseX <= def.x + def.w && mouseY >= y && mouseY <= y + def.h
-						&& mouseY >= contentY && mouseY <= top + panelH - 10;
-
-				int bg = def.active ? flowDark(0.55F, 0.78F * eased) : withAlpha(0xE6181526, eased);
-				int border = def.active ? flowAccent(0.85F, 0.95F * eased) : (hov ? flowAccent(0.45F, 0.7F * eased) : withAlpha(0x5536314D, eased));
-				drawSoftPanel(graphics, def.x, y, def.w, def.h, 9, bg, border);
-
-				// Верхняя строка карточки: иконка + название + шестерёнка
-				graphics.drawString(this.font, "- " + def.title, def.x + 10, y + 9, TEXT_PRIMARY, true);
+				boolean hover = mouseX >= def.x && mouseX <= def.x + def.w && mouseY >= y && mouseY <= y + def.h
+						&& mouseY >= contentY && mouseY <= top + panelH - 14;
+				int bg = def.active ? withAlpha(0xFF182338, 0.94F * a) : withAlpha(hover ? 0xFF1A2333 : 0xFF131B29, 0.94F * a);
+				int border = def.active ? flowAccent(0.8F, 0.86F * a) : withAlpha(hover ? 0x664E6687 : 0x332F4059, a);
+				drawRoundPanel(g, def.x, y, def.w, def.h, 13, bg, border);
+				g.fill(def.x + 13, y + 14, def.x + 15, y + def.h - 14, def.active ? flowAccent(0.5F, a) : withAlpha(0xFF38465D, 0.75F * a));
+				g.drawString(font, trimToWidth(font, def.title, def.w - 100), def.x + 25, y + 15, TEXT_PRIMARY, true);
+				g.drawString(font, trimToWidth(font, def.sub, def.w - 32), def.x + 25, y + 34, TEXT_MUTED, false);
 				if (!def.badge.isEmpty()) {
-					String tag = def.badge;
-					int tw = this.font.width(tag);
-					graphics.drawString(this.font, tag, def.x + def.w - tw - 10, y + 9, def.active ? TEXT_PRIMARY : TEXT_MUTED, false);
+					int badgeW = Math.max(38, font.width(def.badge) + 16);
+					drawRoundFill(g, def.x + def.w - badgeW - 12, y + 12, badgeW, 20, 8,
+							def.active ? flowDark(0.65F, 0.88F * a) : withAlpha(0xFF202B3B, a));
+					g.drawCenteredString(font, def.badge, def.x + def.w - badgeW / 2 - 12, y + 18,
+							def.active ? TEXT_PRIMARY : TEXT_MUTED);
 				}
-
-				// Описание в 2 строки
-				graphics.drawString(this.font, trimToWidth(this.font, def.sub, def.w - 20), def.x + 10, y + 25, TEXT_MUTED, false);
-
 				cards.add(new CardRect(def.x, y, def.w, def.h, def.action, def.title, def.sub, def.badge, def.active));
 			}
-			graphics.disableScissor();
-
-			super.render(graphics, mouseX, mouseY, partialTick);
+			g.disableScissor();
+			super.render(g, mouseX, mouseY, partialTick);
 		}
 
 		private List<CardRect> buildDefinitions(int x, int y, int w, int h, int gap, String q) {
 			List<Object[]> entries = new ArrayList<>();
 			if (activeTab == Tab.HUD || !q.isEmpty()) {
-				entries.add(new Object[]{"HUD Editor", "Перетаскивай каждый элемент и меняй размер", "OPEN", false, (Runnable) () -> this.minecraft.setScreen(new HudEditorScreen(this))});
-				entries.add(new Object[]{"Watermark", "Капсула SILENT с ником и временем", showWatermark ? "ON" : "OFF", showWatermark, (Runnable) () -> showWatermark = !showWatermark});
-				entries.add(new Object[]{"Swap Badge", "Статус AutoSwap в HUD", showSwapStatus ? "ON" : "OFF", showSwapStatus, (Runnable) () -> showSwapStatus = !showSwapStatus});
-				entries.add(new Object[]{"Potions HUD", "Карточки эффектов и таймеров", showPotions ? "ON" : "OFF", showPotions, (Runnable) () -> showPotions = !showPotions});
-				entries.add(new Object[]{"Target HUD", "Карточка цели и градиент HP", showTargetHud ? "ON" : "OFF", showTargetHud, (Runnable) () -> showTargetHud = !showTargetHud});
-				entries.add(new Object[]{"Combo Badge", "Счётчик серий попаданий", showCombo ? "ON" : "OFF", showCombo, (Runnable) () -> showCombo = !showCombo});
-				entries.add(new Object[]{"Color Flow", "Переливание рамок и свечения", colorFlowEnabled ? "ON" : "OFF", colorFlowEnabled, (Runnable) () -> colorFlowEnabled = !colorFlowEnabled});
-				entries.add(new Object[]{"Flow Speed", "Скорость волны цветов", flowSpeedLabel(), colorFlowEnabled, (Runnable) ExampleMod::cycleFlowSpeed});
-				entries.add(new Object[]{"Toggle Sound", "Звук при переключении", soundOnToggle ? "ON" : "OFF", soundOnToggle, (Runnable) () -> soundOnToggle = !soundOnToggle});
+				entries.add(new Object[]{"HUD Studio", "Move and resize every HUD element", "OPEN", false, (Runnable) () -> this.minecraft.setScreen(new HudEditorScreen(this))});
+				entries.add(new Object[]{"Watermark", "Client name, player and time", showWatermark ? "ON" : "OFF", showWatermark, (Runnable) () -> showWatermark = !showWatermark});
+				entries.add(new Object[]{"Swap Status", "Current AutoSwap state", showSwapStatus ? "ON" : "OFF", showSwapStatus, (Runnable) () -> showSwapStatus = !showSwapStatus});
+				entries.add(new Object[]{"Effects HUD", "Active potion effects and timers", showPotions ? "ON" : "OFF", showPotions, (Runnable) () -> showPotions = !showPotions});
+				entries.add(new Object[]{"Target HUD", "Target name and continuous health bar", showTargetHud ? "ON" : "OFF", showTargetHud, (Runnable) () -> showTargetHud = !showTargetHud});
+				entries.add(new Object[]{"Combo Counter", "Hit streak indicator", showCombo ? "ON" : "OFF", showCombo, (Runnable) () -> showCombo = !showCombo});
+				entries.add(new Object[]{"Color Flow", "Animated accent colors", colorFlowEnabled ? "ON" : "OFF", colorFlowEnabled, (Runnable) () -> colorFlowEnabled = !colorFlowEnabled});
+				entries.add(new Object[]{"Flow Speed", "Accent animation speed", flowSpeedLabel(), colorFlowEnabled, (Runnable) ExampleMod::cycleFlowSpeed});
+				entries.add(new Object[]{"Toggle Sound", "Sound on module toggles", soundOnToggle ? "ON" : "OFF", soundOnToggle, (Runnable) () -> soundOnToggle = !soundOnToggle});
 			}
 			if (activeTab == Tab.FUNTIME || !q.isEmpty()) {
-				entries.add(new Object[]{"Air Helper", "Автоудар в воздухе (переключение в Binds)", airHelperEnabled ? "ON" : "OFF", airHelperEnabled, (Runnable) () -> { airHelperEnabled = !airHelperEnabled; resetAirHelperState(); }});
-				entries.add(new Object[]{"AutoSwap Mode", "Переключение слотов (бинд в Binds)", activeSwapMode.label, true, (Runnable) ExampleMod::cycleSwapMode});
-				entries.add(new Object[]{"Pearl Return", "Возврат слота после Ё", pearlReturnSlot ? "ON" : "OFF", pearlReturnSlot, (Runnable) () -> pearlReturnSlot = !pearlReturnSlot});
-				entries.add(new Object[]{"Bind Trap", "Трапка из хотбара (Z)", bindTrapEnabled ? "ON" : "OFF", bindTrapEnabled, (Runnable) () -> bindTrapEnabled = !bindTrapEnabled});
-				entries.add(new Object[]{"Bind Desor", "Дезориент из хотбара (X)", bindDesorEnabled ? "ON" : "OFF", bindDesorEnabled, (Runnable) () -> bindDesorEnabled = !bindDesorEnabled});
-				entries.add(new Object[]{"Bind Plast", "Пласт из хотбара (C)", bindPlastEnabled ? "ON" : "OFF", bindPlastEnabled, (Runnable) () -> bindPlastEnabled = !bindPlastEnabled});
-				entries.add(new Object[]{"Bind FT Extra", "Аура / пыль / стан (B)", bindExtraFtEnabled ? "ON" : "OFF", bindExtraFtEnabled, (Runnable) () -> bindExtraFtEnabled = !bindExtraFtEnabled});
+				entries.add(new Object[]{"Air Helper", "Automatic air hit assist", airHelperEnabled ? "ON" : "OFF", airHelperEnabled, (Runnable) () -> { airHelperEnabled = !airHelperEnabled; resetAirHelperState(); }});
+				entries.add(new Object[]{"AutoSwap Mode", "Choose the swap behavior", activeSwapMode.label, true, (Runnable) ExampleMod::cycleSwapMode});
+				entries.add(new Object[]{"Pearl Return", "Restore previous hotbar slot", pearlReturnSlot ? "ON" : "OFF", pearlReturnSlot, (Runnable) () -> pearlReturnSlot = !pearlReturnSlot});
+				entries.add(new Object[]{"Bind Trap", "Use trap item from hotbar", bindTrapEnabled ? "ON" : "OFF", bindTrapEnabled, (Runnable) () -> bindTrapEnabled = !bindTrapEnabled});
+				entries.add(new Object[]{"Bind Desor", "Use disorient item from hotbar", bindDesorEnabled ? "ON" : "OFF", bindDesorEnabled, (Runnable) () -> bindDesorEnabled = !bindDesorEnabled});
+				entries.add(new Object[]{"Bind Plast", "Use plastic item from hotbar", bindPlastEnabled ? "ON" : "OFF", bindPlastEnabled, (Runnable) () -> bindPlastEnabled = !bindPlastEnabled});
+				entries.add(new Object[]{"Bind FT Extra", "Use extra FunTime item", bindExtraFtEnabled ? "ON" : "OFF", bindExtraFtEnabled, (Runnable) () -> bindExtraFtEnabled = !bindExtraFtEnabled});
 			}
 			if (activeTab == Tab.BINDS || !q.isEmpty()) {
 				for (BindSlot slot : BindSlot.values()) {
 					boolean waiting = listeningBind == slot;
-					String keyName = waiting ? "PRESS" : GLFW.glfwGetKeyName(slot.keyCode, 0);
-					if (keyName == null) {
-						keyName = slot == BindSlot.MENU ? "R-SHIFT" : "KEY_" + slot.keyCode;
-					}
-					entries.add(new Object[]{slot.title, "Кликни и нажми клавишу", keyName.toUpperCase(Locale.ROOT), waiting, (Runnable) () -> listeningBind = slot});
+					String keyName = waiting ? "PRESS KEY" : GLFW.glfwGetKeyName(slot.keyCode, 0);
+					if (keyName == null) keyName = slot == BindSlot.MENU ? "R-SHIFT" : "KEY " + slot.keyCode;
+					entries.add(new Object[]{slot.title, "Click to assign a new key", keyName.toUpperCase(Locale.ROOT), waiting, (Runnable) () -> listeningBind = slot});
 				}
 			}
 			if (activeTab == Tab.THEMES || !q.isEmpty()) {
-				entries.add(new Object[]{"Custom Colors", "Использовать два своих HEX-цвета", customColorsEnabled ? "ON" : "OFF", customColorsEnabled, (Runnable) () -> customColorsEnabled = !customColorsEnabled});
-				for (ThemeMode t : ThemeMode.values()) {
-					entries.add(new Object[]{t.label, "Палитра переливания SILENT", activeTheme == t ? "ACTIVE" : "OFF", activeTheme == t, (Runnable) () -> activeTheme = t});
+				entries.add(new Object[]{"Custom Colors", "Use your own two accent colors", customColorsEnabled ? "ON" : "OFF", customColorsEnabled, (Runnable) () -> customColorsEnabled = !customColorsEnabled});
+				for (ThemeMode theme : ThemeMode.values()) {
+					entries.add(new Object[]{theme.label, "SILENT color preset", activeTheme == theme ? "ACTIVE" : "SELECT", activeTheme == theme, (Runnable) () -> activeTheme = theme});
 				}
 			}
-
 			List<CardRect> out = new ArrayList<>();
-			int idx = 0;
-			for (Object[] e : entries) {
-				String title = (String) e[0];
-				String sub = (String) e[1];
-				if (!q.isEmpty() && !title.toLowerCase(Locale.ROOT).contains(q) && !sub.toLowerCase(Locale.ROOT).contains(q)) {
-					continue;
-				}
-				int col = idx % 2;
-				int row = idx / 2;
+			int index = 0;
+			for (Object[] entry : entries) {
+				String title = (String) entry[0];
+				String sub = (String) entry[1];
+				if (!q.isEmpty() && !title.toLowerCase(Locale.ROOT).contains(q) && !sub.toLowerCase(Locale.ROOT).contains(q)) continue;
+				int col = index % 2;
+				int row = index / 2;
 				int cx = x + col * (w + gap);
 				int cy = y + row * (h + gap);
-				out.add(new CardRect(cx, cy, w, h, (Runnable) e[4], title, sub, (String) e[2], (Boolean) e[3]));
-				idx++;
+				out.add(new CardRect(cx, cy, w, h, (Runnable) entry[4], title, sub, (String) entry[2], (Boolean) entry[3]));
+				index++;
 			}
 			return out;
 		}
@@ -1247,9 +1397,8 @@ public class ExampleMod implements ClientModInitializer {
 		@Override
 		public void onClose() {
 			saveConfigIfChanged();
-			if (this.minecraft != null) {
-				this.minecraft.setScreen(this.parent);
-			}
+			if (minecraft != null) minecraft.setScreen(parent);
 		}
 	}
+
 }
