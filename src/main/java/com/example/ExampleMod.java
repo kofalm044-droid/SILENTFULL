@@ -15,12 +15,15 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -30,6 +33,7 @@ import org.lwjgl.glfw.GLFW;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -90,7 +94,8 @@ public class ExampleMod implements ClientModInitializer {
 		TRAP("Трапка", GLFW.GLFW_KEY_Z),
 		DESOR("Дезориент", GLFW.GLFW_KEY_X),
 		PLAST("Пласт", GLFW.GLFW_KEY_C),
-		EXTRA("FT доп.", GLFW.GLFW_KEY_B);
+		EXTRA("FT доп.", GLFW.GLFW_KEY_B),
+		AIR_HELPER("Air Helper", GLFW.GLFW_KEY_H);
 
 		final String title;
 		int keyCode;
@@ -118,6 +123,13 @@ public class ExampleMod implements ClientModInitializer {
 	public static boolean showSwapStatus = true;
 	public static boolean soundOnToggle = true;
 	public static boolean auraToggleState = false;
+
+	// Air Helper
+	public static boolean airHelperEnabled = false;
+	private static final double AIR_HELPER_RANGE = 3.6;
+	private static int airHelperCooldown = 0;
+	private static boolean airHelperHitDoneThisFall = false;
+	private static int airHelperHits = 0;
 
 	public static boolean bindTrapEnabled = true;
 	public static boolean bindDesorEnabled = true;
@@ -175,6 +187,12 @@ public class ExampleMod implements ClientModInitializer {
 			if (isTriggered(client, BindSlot.SWAP)) {
 				performAutoSwap(client);
 			}
+			if (isTriggered(client, BindSlot.AIR_HELPER)) {
+				airHelperEnabled = !airHelperEnabled;
+				resetAirHelperState();
+				notifyActionBar(client, "Air Helper: " + (airHelperEnabled ? "ON" : "OFF"));
+				if (soundOnToggle) playToggleSound(client, airHelperEnabled);
+			}
 			if (isTriggered(client, BindSlot.PEARL)) {
 				throwPearlFromAnywhere(client);
 			}
@@ -192,10 +210,15 @@ public class ExampleMod implements ClientModInitializer {
 			}
 
 			if (client.player == null || client.level == null) {
+				resetAirHelperState();
 				lastTarget = null;
 				comboCount = 0;
 				lastKnownHurtTime = 0;
 				return;
+			}
+
+			if (airHelperEnabled) {
+				tickAirHelper(client, client.player);
 			}
 
 			long now = System.currentTimeMillis();
@@ -227,6 +250,64 @@ public class ExampleMod implements ClientModInitializer {
 		});
 
 		HudRenderCallback.EVENT.register(this::renderHud);
+	}
+
+	private static void resetAirHelperState() {
+		airHelperCooldown = 0;
+		airHelperHitDoneThisFall = false;
+	}
+
+	private static void tickAirHelper(Minecraft client, Player player) {
+		if (airHelperCooldown > 0) airHelperCooldown--;
+		if (player.onGround()) airHelperHitDoneThisFall = false;
+		if (client.level == null || client.gameMode == null || client.screen != null) return;
+
+		double rangeSq = AIR_HELPER_RANGE * AIR_HELPER_RANGE;
+		LivingEntity target = client.level.getEntitiesOfClass(
+				LivingEntity.class,
+				player.getBoundingBox().inflate(AIR_HELPER_RANGE),
+				entity -> entity.isAlive()
+						&& entity != player
+						&& entity.distanceToSqr(player) <= rangeSq
+						&& player.hasLineOfSight(entity)
+		).stream().min(Comparator.comparingDouble(entity -> entity.distanceToSqr(player))).orElse(null);
+
+		if (target == null) return;
+		if (!player.onGround()
+				&& !airHelperHitDoneThisFall
+				&& airHelperCooldown <= 0
+				&& player.getAttackStrengthScale(0.5F) >= 0.88F
+				&& canAirStrike(player)) {
+			if (player.isSprinting()) player.setSprinting(false);
+			client.gameMode.attack(player, target);
+			player.swing(InteractionHand.MAIN_HAND);
+			airHelperHitDoneThisFall = true;
+			airHelperHits++;
+			airHelperCooldown = getAirHelperWeaponCooldown(player.getMainHandItem());
+			notifyActionBar(client, "Air Helper: ON | hits: " + airHelperHits);
+		}
+	}
+
+	private static boolean canAirStrike(Player player) {
+		return !player.isInWater()
+				&& !player.isInLava()
+				&& !player.onClimbable()
+				&& !player.isPassenger()
+				&& !player.isFallFlying()
+				&& !player.hasEffect(MobEffects.BLINDNESS)
+				&& player.getDeltaMovement().y < -0.02
+				&& player.fallDistance > 0.0F;
+	}
+
+	private static int getAirHelperWeaponCooldown(ItemStack stack) {
+		if (stack == null || stack.isEmpty()) return 4;
+		String path = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath().toLowerCase(Locale.ROOT);
+		if (path.contains("netherite_axe") || path.contains("diamond_axe")) return 12;
+		if (path.endsWith("_axe")) return 14;
+		if (path.endsWith("_sword")) return 7;
+		if (path.contains("trident") || path.contains("spear")) return 10;
+		if (path.endsWith("_pickaxe") || path.endsWith("_shovel")) return 11;
+		return 6;
 	}
 
 	private static boolean isTriggered(Minecraft client, BindSlot slot) {
@@ -981,7 +1062,8 @@ public class ExampleMod implements ClientModInitializer {
 				entries.add(new Object[]{"Toggle Sound", "Звук при переключении", soundOnToggle ? "ON" : "OFF", soundOnToggle, (Runnable) () -> soundOnToggle = !soundOnToggle});
 			}
 			if (activeTab == Tab.FUNTIME || !q.isEmpty()) {
-				entries.add(new Object[]{"AutoSwap Mode", "Переключение слотов (R)", activeSwapMode.label, true, (Runnable) ExampleMod::cycleSwapMode});
+				entries.add(new Object[]{"Air Helper", "Автоудар в воздухе (переключение в Binds)", airHelperEnabled ? "ON" : "OFF", airHelperEnabled, (Runnable) () -> { airHelperEnabled = !airHelperEnabled; resetAirHelperState(); }});
+				entries.add(new Object[]{"AutoSwap Mode", "Переключение слотов (бинд в Binds)", activeSwapMode.label, true, (Runnable) ExampleMod::cycleSwapMode});
 				entries.add(new Object[]{"Pearl Return", "Возврат слота после Ё", pearlReturnSlot ? "ON" : "OFF", pearlReturnSlot, (Runnable) () -> pearlReturnSlot = !pearlReturnSlot});
 				entries.add(new Object[]{"Bind Trap", "Трапка из хотбара (Z)", bindTrapEnabled ? "ON" : "OFF", bindTrapEnabled, (Runnable) () -> bindTrapEnabled = !bindTrapEnabled});
 				entries.add(new Object[]{"Bind Desor", "Дезориент из хотбара (X)", bindDesorEnabled ? "ON" : "OFF", bindDesorEnabled, (Runnable) () -> bindDesorEnabled = !bindDesorEnabled});
