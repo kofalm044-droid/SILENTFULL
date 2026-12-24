@@ -56,6 +56,7 @@ public class ExampleMod implements ClientModInitializer {
 
     private static final Map<Bind, KeyMapping> KEYS = new EnumMap<>(Bind.class);
     private static KeyMapping menuKey;
+    private static KeyMapping menuKeyAlt;
     private static SwapMode swapMode = SwapMode.TALISMAN_TO_SPHERE;
     private static AirMode airMode = AirMode.MATRIX;
     private static boolean airHelperEnabled;
@@ -74,6 +75,9 @@ public class ExampleMod implements ClientModInitializer {
         menuKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.silenthud.open_menu", InputConstants.Type.KEYSYM,
                 GLFW.GLFW_KEY_RIGHT_SHIFT, KeyMapping.Category.MISC));
+        menuKeyAlt = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+                "key.silenthud.open_menu_p", InputConstants.Type.KEYSYM,
+                GLFW.GLFW_KEY_P, KeyMapping.Category.MISC));
 
         for (Bind bind : Bind.values()) {
             KeyMapping key = KeyBindingHelper.registerKeyBinding(new KeyMapping(
@@ -98,7 +102,9 @@ public class ExampleMod implements ClientModInitializer {
                 }
             }
 
-            if (menuKey != null && menuKey.consumeClick() && client.screen == null) {
+            boolean openMenu = (menuKey != null && menuKey.consumeClick())
+                    || (menuKeyAlt != null && menuKeyAlt.consumeClick());
+            if (openMenu && client.screen == null) {
                 client.setScreen(new BindScreen());
             }
             if (client.screen instanceof BindScreen) return;
@@ -176,24 +182,25 @@ public class ExampleMod implements ClientModInitializer {
                 entity -> entity.isAlive() && entity != player
                         && entity.distanceToSqr(player) <= rangeSq
                         && player.hasLineOfSight(entity)
-                        && (airMode == AirMode.SNAP || isTargetInView(client, player, entity)))
+                        && (airMode == AirMode.SNAP || airMode == AirMode.LOCK_HIT || isTargetInView(client, player, entity)))
                 .stream().min(Comparator.comparingDouble(entity -> entity.distanceToSqr(player))).orElse(null);
 
         if (target == null) return;
 
         Vec3 aimPoint = target.getBoundingBox().getCenter();
 
+        if (airMode == AirMode.LOCK_HIT) {
+            instantLookAt(player, aimPoint);
+        }
+
         if (player.onGround() || hitThisFall || airCooldown > 0
                 || player.getAttackStrengthScale(0.5F) < 0.88F || !canAirStrike(player)) return;
 
         if (airMode == AirMode.SNAP) {
             snapLookAt(player, aimPoint, 0.45F);
-        } else if (airMode == AirMode.MATRIX_SNAP || airMode == AirMode.LOCK_HIT) {
-            // Без мгновенного 180-снапа и без вмешательства в скорость движения
+        } else if (airMode == AirMode.MATRIX_SNAP) {
             snapLookAt(player, aimPoint, 0.25F);
         }
-
-        if (!isTargetInView(client, player, target)) return;
 
         if (player.isSprinting()) player.setSprinting(false);
         client.gameMode.attack(player, target);
@@ -201,6 +208,22 @@ public class ExampleMod implements ClientModInitializer {
         blockSprintAfterHit(client, player, 6);
         hitThisFall = true;
         airCooldown = weaponCooldown(player.getMainHandItem());
+    }
+
+    private static void instantLookAt(Player player, Vec3 targetPos) {
+        Vec3 eyePos = player.getEyePosition(1.0F);
+        double dx = targetPos.x - eyePos.x;
+        double dy = targetPos.y - eyePos.y;
+        double dz = targetPos.z - eyePos.z;
+        double horiz = Math.sqrt(dx * dx + dz * dz);
+
+        float targetYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+        float targetPitch = Mth.clamp((float) (-Math.toDegrees(Math.atan2(dy, horiz))), -90.0F, 90.0F);
+
+        player.setYRot(targetYaw);
+        player.setXRot(targetPitch);
+        player.yRotO = targetYaw;
+        player.xRotO = targetPitch;
     }
 
     private static void snapLookAt(Player player, Vec3 targetPos, float factor) {
@@ -479,7 +502,7 @@ public class ExampleMod implements ClientModInitializer {
                 refreshButtons();
                 return true;
             }
-            if (keyCode == GLFW.GLFW_KEY_RIGHT_SHIFT || keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            if (keyCode == GLFW.GLFW_KEY_RIGHT_SHIFT || keyCode == GLFW.GLFW_KEY_P || keyCode == GLFW.GLFW_KEY_ESCAPE) {
                 onClose();
                 return true;
             }
