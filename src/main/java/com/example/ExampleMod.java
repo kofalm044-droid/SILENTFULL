@@ -19,6 +19,7 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
@@ -119,6 +120,20 @@ public class ExampleMod implements ClientModInitializer {
 	private static final int TEXT_MUTED = 0xFFA4A1B8;
 	private static final int BAR_TRACK = 0xFF1A222E;
 	private static final int ABS_BAR = 0xFF7CE8FF;
+	private static final Identifier SILENT_ICON_FONT = Identifier.fromNamespaceAndPath("silent", "icons");
+	private static final Identifier UI_WINDOW = Identifier.fromNamespaceAndPath("silent", "textures/gui/window.png");
+	private static final Identifier UI_BACKDROP = Identifier.fromNamespaceAndPath("silent", "textures/gui/backdrop.png");
+	private static final Identifier UI_LOGO_TILE = Identifier.fromNamespaceAndPath("silent", "textures/gui/logo_tile.png");
+	private static final Identifier UI_SIDEBAR = Identifier.fromNamespaceAndPath("silent", "textures/gui/sidebar.png");
+	private static final Identifier UI_MODULE = Identifier.fromNamespaceAndPath("silent", "textures/gui/module.png");
+	private static final Identifier UI_MODULE_HOVER = Identifier.fromNamespaceAndPath("silent", "textures/gui/module_hover.png");
+	private static final Identifier UI_MODULE_ACTIVE = Identifier.fromNamespaceAndPath("silent", "textures/gui/module_active.png");
+	private static final Identifier UI_TAB_ACTIVE = Identifier.fromNamespaceAndPath("silent", "textures/gui/tab_active.png");
+	private static final Identifier UI_FOOTER = Identifier.fromNamespaceAndPath("silent", "textures/gui/footer.png");
+	private static final Identifier UI_BADGE = Identifier.fromNamespaceAndPath("silent", "textures/gui/badge.png");
+	private static final Identifier UI_BADGE_ON = Identifier.fromNamespaceAndPath("silent", "textures/gui/badge_on.png");
+	private static final Identifier UI_HUD_PANEL = Identifier.fromNamespaceAndPath("silent", "textures/gui/hud_panel.png");
+	private static final Identifier UI_SEARCH = Identifier.fromNamespaceAndPath("silent", "textures/gui/search.png");
 
 	public static ThemeMode activeTheme = ThemeMode.VIOLET;
 	public static SwapMode activeSwapMode = SwapMode.TALISMAN_TO_SPHERE;
@@ -681,21 +696,66 @@ public class ExampleMod implements ClientModInitializer {
 		if (showTargetHud) { HudPart p = hudPart("Target"); if (p.x < 0) p.x = (client.getWindow().getGuiScaledWidth() - 286) / 2; if (p.y < 0) p.y = client.getWindow().getGuiScaledHeight() - 126; beginHudScale(graphics, p); renderTargetHud(client, graphics, dt); endHudScale(graphics); }
 	}
 
+	private static void drawSilentIcon(GuiGraphics graphics, net.minecraft.client.gui.Font font, String glyph, int x, int y, int color) {
+		Component icon = Component.literal(glyph).setStyle(Style.EMPTY.withFont(SILENT_ICON_FONT));
+		graphics.drawString(font, icon, x, y, color, false);
+	}
+
+	private static boolean hasUiTexture(Identifier texture) {
+		return Minecraft.getInstance().getResourceManager().getResource(texture).isPresent();
+	}
+
+	// Draws a resource-pack skin with stretched middle sections and fixed-size corners.
+	// If the pack is disabled, the original code-drawn panel remains as a safe fallback.
+	private static void drawUiPanel(GuiGraphics g, Identifier texture, int x, int y, int w, int h,
+			int fallbackFill, int fallbackBorder) {
+		if (w <= 0 || h <= 0) return;
+		if (!hasUiTexture(texture)) {
+			drawRoundPanel(g, x, y, w, h, 8, fallbackFill, fallbackBorder);
+			return;
+		}
+		final int size = 64;
+		final int b = 10;
+		int[] dx = {x, x + b, x + w - b, x + w};
+		int[] dy = {y, y + b, y + h - b, y + h};
+		int[] uv = {0, b, size - b, size};
+		for (int row = 0; row < 3; row++) {
+			for (int col = 0; col < 3; col++) {
+				int dw = dx[col + 1] - dx[col];
+				int dh = dy[row + 1] - dy[row];
+				if (dw <= 0 || dh <= 0) continue;
+				g.blit(texture, dx[col], dy[row], dx[col + 1], dy[row + 1],
+						(float) uv[col] / size, (float) uv[col + 1] / size,
+						(float) uv[row] / size, (float) uv[row + 1] / size);
+			}
+		}
+	}
+
+	private static void drawUiStretch(GuiGraphics g, Identifier texture, int x, int y, int w, int h,
+			int fallbackFill, int fallbackBorder, int radius) {
+		if (w <= 0 || h <= 0) return;
+		if (!hasUiTexture(texture)) {
+			drawRoundPanel(g, x, y, w, h, radius, fallbackFill, fallbackBorder);
+			return;
+		}
+		g.blit(texture, x, y, x + w, y + h, 0.0F, 1.0F, 0.0F, 1.0F);
+	}
+
 	private void renderWatermark(Minecraft client, GuiGraphics graphics) {
 		String timeStr = LocalTime.now().format(DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH));
 		String uuid = client.player.getUUID().toString().replace("-", "");
 		String uid = uuid.substring(0, Math.min(6, uuid.length())).toUpperCase(Locale.ROOT);
-		String text = "CELESTIAL / " + client.player.getName().getString() + " / UID: " + uid + " / " + timeStr;
+		String text = "SILENT / " + client.player.getName().getString() + " / UID: " + uid + " / " + timeStr;
 		int h = 20;
 		int w = Math.max(190, client.font.width(text) + 24);
-		HudPart p = hudPart("Watermark"); drawGlowPill(graphics, p.x, p.y, w, h, 10, 0.0F, 1.0F);
+		HudPart p = hudPart("Watermark"); drawGlowPill(graphics, p.x, p.y, w, h, 6, 0.0F, 1.0F);
 		graphics.drawString(client.font, text, hudPart("Watermark").x + 8, hudPart("Watermark").y + 6, TEXT_PRIMARY, true);
 	}
 
 	private void renderSwapPill(Minecraft client, GuiGraphics graphics) {
 		String text = "SWAP / " + activeSwapMode.label + " [" + lastSwapNote + "]";
 		int w = client.font.width(text) + 22;
-		HudPart p = hudPart("Swap"); drawGlowPill(graphics, p.x, p.y, w, 20, 10, 0.45F, 1.0F);
+		HudPart p = hudPart("Swap"); drawGlowPill(graphics, p.x, p.y, w, 20, 6, 0.45F, 1.0F);
 		graphics.drawString(client.font, text, p.x + 10, p.y + 6, TEXT_PRIMARY, true);
 	}
 
@@ -708,7 +768,7 @@ public class ExampleMod implements ClientModInitializer {
 		String text = "COMBO / " + Math.max(1, comboCount) + "x";
 		int w = client.font.width(text) + 22;
 		HudPart p = hudPart("Combo"); int y = Math.round(p.y - (1.0F - eased) * 6.0F);
-		drawGlowPill(graphics, p.x, y, w, 20, 10, 0.8F, eased);
+		drawGlowPill(graphics, p.x, y, w, 20, 6, 0.8F, eased);
 		graphics.drawString(client.font, text, p.x + 10, y + 6, withAlpha(TEXT_PRIMARY, eased), true);
 	}
 
@@ -729,7 +789,7 @@ public class ExampleMod implements ClientModInitializer {
 
 			float phase = i * 0.65F;
 			int y = Math.round(baseY + i * 40.0F - (1.0F - eased) * 8.0F);
-			drawGlowPill(graphics, part.x, y, 142, 36, 11, phase, eased);
+			drawGlowPill(graphics, part.x, y, 142, 36, 7, phase, eased);
 
 			String title = formatEffectName(rawName, effect.getAmplifier());
 			String duration = formatDuration(effect.getDuration());
@@ -758,7 +818,7 @@ public class ExampleMod implements ClientModInitializer {
 		int x = part.x < 0 ? (client.getWindow().getGuiScaledWidth() - w) / 2 : part.x;
 		int y = part.y < 0 ? Math.round(screenH - 126 + (1.0F - eased) * 10.0F) : Math.round(part.y + (1.0F - eased) * 10.0F);
 
-		drawRoundPanel(graphics, x, y, w, h, 13,
+		drawUiPanel(graphics, UI_HUD_PANEL, x, y, w, h,
 				withAlpha(activeTheme.glassBg, eased), flowAccent(1.4F, 0.78F * eased));
 		graphics.fill(x + 12, y + 10, x + 15, y + h - 10, flowAccent(1.1F, eased));
 
@@ -800,9 +860,13 @@ public class ExampleMod implements ClientModInitializer {
 	}
 
 	private static void drawGlowPill(GuiGraphics graphics, int x, int y, int w, int h, int radius, float phase, float alpha01) {
-		drawRoundFill(graphics, x - 1, y - 1, w + 2, h + 2, radius + 1, flowAccent(phase + 0.4F, 0.16F * alpha01));
-		drawRoundPanel(graphics, x, y, w, h, radius, withAlpha(activeTheme.glassBg, alpha01), flowAccent(phase + 0.35F, 0.78F * alpha01));
-		drawRoundFill(graphics, x + radius, y, w - radius * 2, 1, 1, flowAccent(phase + 0.8F, 0.72F * alpha01));
+		if (hasUiTexture(UI_HUD_PANEL)) {
+			drawUiPanel(graphics, UI_HUD_PANEL, x, y, w, h, withAlpha(activeTheme.glassBg, alpha01), flowAccent(phase, 0.8F * alpha01));
+		} else {
+			drawRoundFill(graphics, x - 1, y - 1, w + 2, h + 2, radius + 1, flowAccent(phase + 0.4F, 0.16F * alpha01));
+			drawRoundPanel(graphics, x, y, w, h, radius, withAlpha(activeTheme.glassBg, alpha01), flowAccent(phase + 0.35F, 0.78F * alpha01));
+			drawRoundFill(graphics, x + radius, y, w - radius * 2, 1, 1, flowAccent(phase + 0.8F, 0.72F * alpha01));
+		}
 	}
 
 	private static void drawGradientBorder(GuiGraphics graphics, int x, int y, int w, int h, float phase, float alpha01) {
@@ -967,7 +1031,7 @@ public class ExampleMod implements ClientModInitializer {
 			boolean active = id.equals(selected);
 			beginHudScale(g, part);
 			if (!id.equals("Effects")) {
-				drawRoundPanel(g, x, y, w, h, h / 2, withAlpha(activeTheme.glassBg, 0.96F),
+				drawUiPanel(g, UI_HUD_PANEL, x, y, w, h, withAlpha(activeTheme.glassBg, 0.96F),
 						active ? flowAccent(1.0F, 1.0F) : flowAccent(0.6F, 0.75F));
 			}
 			switch (id) {
@@ -980,7 +1044,7 @@ public class ExampleMod implements ClientModInitializer {
 					int count = Math.max(1, Math.min(6, effects.size()));
 					for (int i = 0; i < count; i++) {
 						int cy = y + i * 40;
-						drawRoundPanel(g, x, cy, 142, 36, 11, withAlpha(activeTheme.glassBg, 0.96F), flowAccent(i * 0.55F, active ? 1.0F : 0.75F));
+						drawUiPanel(g, UI_HUD_PANEL, x, cy, 142, 36, withAlpha(activeTheme.glassBg, 0.96F), flowAccent(i * 0.55F, active ? 1.0F : 0.75F));
 						drawCircle(g, x + 20, cy + 18, 12, flowAccent(i * 0.6F, 0.95F));
 						String title = i < effects.size() ? formatEffectName(effects.get(i).getEffect().unwrapKey().map(key -> key.identifier().getPath()).orElse("effect"), effects.get(i).getAmplifier()) : "Strength II";
 						String duration = i < effects.size() ? formatDuration(effects.get(i).getDuration()) : "2:34";
@@ -1000,7 +1064,7 @@ public class ExampleMod implements ClientModInitializer {
 				}
 			}
 			if (active) {
-				drawRoundPanel(g, x - 3, y - 3, w + 6, h + 6, h / 2 + 3, 0x00000000, flowAccent(1.7F, 1.0F));
+				drawRoundPanel(g, x - 3, y - 3, w + 6, h + 6, id.equals("Target") ? 12 : 8, 0x00000000, flowAccent(1.7F, 1.0F));
 				drawCircle(g, x + w - 5, y + 5, 5, flowAccent(2.0F, 1.0F));
 			}
 			endHudScale(g);
@@ -1011,14 +1075,14 @@ public class ExampleMod implements ClientModInitializer {
 			// Keep the opened chat visible underneath the editor; J opens this editor from chat.
 			if (parent != null) parent.render(g, mx, my, pt);
 			g.fill(0, 0, width, height, 0x73060912);
-			drawRoundPanel(g, 12, 12, 310, 50, 13, 0xEA101725, flowAccent(0.4F, 0.85F));
+			drawUiPanel(g, UI_WINDOW, 12, 12, 310, 50, 0xEA101725, flowAccent(0.4F, 0.85F));
 			g.drawString(font, "SILENT  /  РЕДАКТОР HUD", 27, 22, TEXT_PRIMARY, true);
 			g.drawString(font, "ЗАЖМИ ЛКМ И ПЕРЕТАСКИВАЙ   /   КОЛЕСО МЕНЯЕТ РАЗМЕР", 27, 38, TEXT_MUTED, false);
 
 			for (String id : ids) drawPreview(g, id, hudPart(id));
 
 			String selectedText = selected == null ? "Select a HUD element" : selected + "  |  " + Math.round(hudPart(selected).scale * 100.0F) + "%";
-			drawRoundPanel(g, 12, height - 48, 310, 34, 11, 0xE9101725, flowAccent(1.1F, 0.65F));
+			drawUiPanel(g, UI_FOOTER, 12, height - 48, 310, 34, 0xE9101725, flowAccent(1.1F, 0.65F));
 			g.drawString(font, selectedText, 25, height - 36, TEXT_PRIMARY, true);
 			g.drawCenteredString(font, "ЛКМ + ПЕРЕТАСКИВАНИЕ: ДВИЖЕНИЕ     КОЛЕСО: РАЗМЕР     R: СБРОС     ESC: ВЫХОД", width / 2, height - 18, 0xFFE8EAF4);
 			super.render(g, mx, my, pt);
@@ -1133,14 +1197,17 @@ public class ExampleMod implements ClientModInitializer {
 			int sx = contentX();
 			searchBox = new EditBox(font, sx, top + 17, Math.max(130, panelWidth() - sidebarWidth() - 190), 23, Component.literal("Поиск модулей"));
 			searchBox.setHint(Component.literal("Поиск модулей..."));
+			searchBox.setBordered(false);
 			addRenderableWidget(searchBox);
 			customColorABox = new EditBox(font, sx, top + 103, 88, 21, Component.literal("Color A"));
 			customColorABox.setMaxLength(7);
+			customColorABox.setBordered(false);
 			customColorABox.setValue(String.format("#%06X", customColorA & 0xFFFFFF));
 			customColorABox.setVisible(false);
 			addRenderableWidget(customColorABox);
 			customColorBBox = new EditBox(font, sx + 98, top + 103, 88, 21, Component.literal("Color B"));
 			customColorBBox.setMaxLength(7);
+			customColorBBox.setBordered(false);
 			customColorBBox.setValue(String.format("#%06X", customColorB & 0xFFFFFF));
 			customColorBBox.setVisible(false);
 			addRenderableWidget(customColorBBox);
@@ -1222,6 +1289,7 @@ public class ExampleMod implements ClientModInitializer {
 			smoothScroll = damp(smoothScroll, targetScroll, 15.0F, dt);
 			float a = easeOutCubic(openProgress);
 			g.fill(0, 0, width, height, withAlpha(0xE8060912, 0.94F * a));
+			if (hasUiTexture(UI_BACKDROP)) g.blit(UI_BACKDROP, 0, 0, width, height, 0.0F, 1.0F, 0.0F, 1.0F);
 
 			int panelW = panelWidth();
 			int panelH = panelHeight();
@@ -1230,14 +1298,12 @@ public class ExampleMod implements ClientModInitializer {
 			int sideW = sidebarWidth();
 			int cx = left + sideW + 22;
 
-			// Floating window with broad corners, layered depth and a subtle accent rail.
-			drawRoundPanel(g, left, top, panelW, panelH, 18, withAlpha(0xF20D121F, a), flowAccent(0.35F, 0.72F * a));
-			drawRoundFill(g, left + 8, top + 8, sideW + 5, panelH - 16, 15, withAlpha(0xF70A0F1A, a));
+			// Celestial-inspired skin: dark glass window, violet edge light and a recessed navigation rail.
+			drawUiPanel(g, UI_WINDOW, left, top, panelW, panelH, withAlpha(0xF20D121F, a), flowAccent(0.35F, 0.72F * a));
+			drawUiPanel(g, UI_SIDEBAR, left + 8, top + 8, sideW + 5, panelH - 16, withAlpha(0xF70A0F1A, a), flowAccent(0.35F, 0.45F * a));
 			g.fill(left + sideW + 13, top + 22, left + sideW + 14, top + panelH - 22, withAlpha(0x334C5A77, a));
-			drawRoundFill(g, left + 20, top + 20, 43, 43, 14, flowDark(0.2F, a));
-			drawRoundFill(g, left + 22, top + 22, 39, 39, 13, withAlpha(0xFF111827, a));
-			drawCircle(g, left + 41, top + 41, 12, flowAccent(0.4F, a));
-			g.drawCenteredString(font, "S", left + 41, top + 34, TEXT_PRIMARY);
+			drawUiStretch(g, UI_LOGO_TILE, left + 20, top + 20, 43, 43, flowDark(0.2F, a), flowAccent(0.4F, a), 9);
+			drawSilentIcon(g, font, "\uE004", left + 33, top + 33, TEXT_PRIMARY);
 			g.drawString(font, "SILENT", left + 73, top + 25, TEXT_PRIMARY, true);
 			g.drawString(font, "CLIENT  /  CONTROL HUB", left + 73, top + 41, withAlpha(TEXT_MUTED, a), false);
 
@@ -1257,23 +1323,30 @@ public class ExampleMod implements ClientModInitializer {
 				}, tab.label, "", "", active));
 				navY += 42;
 			}
-			drawRoundFill(g, left + 17, Math.round(tabIndicatorY), sideW - 34, 34, 11, flowDark(0.45F, 0.78F * a));
-			drawRoundPanel(g, left + 17, Math.round(tabIndicatorY), sideW - 34, 34, 11, 0x00000000, flowAccent(0.7F, 0.65F * a));
+			drawUiPanel(g, UI_TAB_ACTIVE, left + 17, Math.round(tabIndicatorY), sideW - 34, 34, flowDark(0.45F, 0.78F * a), flowAccent(0.7F, 0.65F * a));
 			for (CardRect tab : tabRects) {
 				boolean hover = mouseX >= tab.x && mouseX <= tab.x + tab.w && mouseY >= tab.y && mouseY <= tab.y + tab.h;
 				int color = tab.active ? TEXT_PRIMARY : (hover ? flowAccent(0.2F, a) : TEXT_MUTED);
-				g.drawString(font, tab.title, tab.x + 15, tab.y + 12, color, tab.active);
+				String glyph = switch (tab.title) {
+					case "HUD" -> "\uE000";
+					case "FunTime" -> "\uE001";
+					case "Binds" -> "\uE002";
+					case "Themes" -> "\uE003";
+					default -> "\uE000";
+				};
+				drawSilentIcon(g, font, glyph, tab.x + 12, tab.y + 9, color);
+				g.drawString(font, tab.title, tab.x + 36, tab.y + 12, color, tab.active);
 			}
 
 			// Sidebar footer.
 			int footerY = top + panelH - 91;
-			drawRoundFill(g, left + 17, footerY, sideW - 34, 45, 11, withAlpha(0xB9161E2C, a));
+			drawUiPanel(g, UI_FOOTER, left + 17, footerY, sideW - 34, 45, withAlpha(0xB9161E2C, a), flowAccent(1.1F, 0.45F * a));
 			g.drawString(font, "RSHIFT", left + 29, footerY + 9, flowAccent(0.4F, a), true);
 			g.drawString(font, "ОТКРЫТЬ МЕНЮ", left + 83, footerY + 9, TEXT_MUTED, false);
 			g.drawString(font, "J", left + 29, footerY + 25, flowAccent(1.2F, a), true);
 			g.drawString(font, "РЕДАКТОР HUD", left + 83, footerY + 25, TEXT_MUTED, false);
 			int exitY = top + panelH - 38;
-			drawRoundFill(g, left + 17, exitY, sideW - 34, 26, 10, withAlpha(0xFF171E2B, a));
+			drawUiPanel(g, UI_MODULE, left + 17, exitY, sideW - 34, 26, withAlpha(0xFF171E2B, a), withAlpha(0x334E456B, a));
 			g.drawString(font, "ЗАКРЫТЬ МЕНЮ", left + 29, exitY + 9, withAlpha(TEXT_MUTED, a), false);
 
 			// Header, current section and search.
@@ -1289,6 +1362,7 @@ public class ExampleMod implements ClientModInitializer {
 				searchBox.setX(cx + panelW - sideW - 210);
 				searchBox.setY(top + 23);
 				searchBox.setWidth(180);
+				drawUiPanel(g, UI_SEARCH, searchBox.getX(), searchBox.getY(), searchBox.getWidth(), searchBox.getHeight(), 0xF20D0A15, 0xFF6A4787);
 			}
 
 			boolean themes = activeTab == Tab.THEMES;
@@ -1300,7 +1374,9 @@ public class ExampleMod implements ClientModInitializer {
 				customColorABox.setY(top + 103);
 				customColorBBox.setX(cx + 98);
 				customColorBBox.setY(top + 103);
-				drawRoundFill(g, cx + 196, top + 103, 70, 22, 8, flowDark(0.4F, 0.9F * a));
+				drawUiPanel(g, UI_SEARCH, cx, top + 103, 88, 21, 0xF20D0A15, 0xFF6A4787);
+				drawUiPanel(g, UI_SEARCH, cx + 98, top + 103, 88, 21, 0xF20D0A15, 0xFF6A4787);
+				drawUiPanel(g, UI_BADGE_ON, cx + 196, top + 103, 70, 22, flowDark(0.4F, 0.9F * a), flowAccent(0.5F, 0.8F * a));
 				g.drawCenteredString(font, "APPLY", cx + 231, top + 110, TEXT_PRIMARY);
 				drawRoundFill(g, cx + 278, top + 103, 23, 22, 7, customColorA);
 				drawRoundFill(g, cx + 306, top + 103, 23, 22, 7, customColorB);
@@ -1309,9 +1385,9 @@ public class ExampleMod implements ClientModInitializer {
 			cards.clear();
 			String query = searchBox == null ? "" : searchBox.getValue().trim().toLowerCase(Locale.ROOT);
 			int contentY = top + (themes ? 142 : 91);
-			int gap = 12;
+			int gap = 8;
 			int cardW = (panelW - sideW - 64 - gap) / 2;
-			int cardH = 66;
+			int cardH = 50;
 			List<CardRect> definitions = buildDefinitions(cx, contentY, cardW, cardH, gap, query);
 			int rows = (definitions.size() + 1) / 2;
 			int visibleH = top + panelH - 22 - contentY;
@@ -1323,17 +1399,20 @@ public class ExampleMod implements ClientModInitializer {
 				int y = def.y - Math.round(smoothScroll);
 				boolean hover = mouseX >= def.x && mouseX <= def.x + def.w && mouseY >= y && mouseY <= y + def.h
 						&& mouseY >= contentY && mouseY <= top + panelH - 14;
-				int bg = def.active ? withAlpha(0xFF182338, 0.94F * a) : withAlpha(hover ? 0xFF1A2333 : 0xFF131B29, 0.94F * a);
-				int border = def.active ? flowAccent(0.8F, 0.86F * a) : withAlpha(hover ? 0x664E6687 : 0x332F4059, a);
-				drawRoundPanel(g, def.x, y, def.w, def.h, 13, bg, border);
-				g.fill(def.x + 13, y + 14, def.x + 15, y + def.h - 14, def.active ? flowAccent(0.5F, a) : withAlpha(0xFF38465D, 0.75F * a));
-				g.drawString(font, trimToWidth(font, def.title, def.w - 100), def.x + 25, y + 15, TEXT_PRIMARY, true);
-				g.drawString(font, trimToWidth(font, def.sub, def.w - 32), def.x + 25, y + 34, TEXT_MUTED, false);
+				int bg = def.active ? withAlpha(0xFF21152D, 0.94F * a) : withAlpha(hover ? 0xFF17131F : 0xFF0D0B13, 0.94F * a);
+				int border = def.active ? flowAccent(0.8F, 0.86F * a) : withAlpha(hover ? 0x664E3C70 : 0x332D263A, a);
+				Identifier cardTexture = def.active ? UI_MODULE_ACTIVE : (hover ? UI_MODULE_HOVER : UI_MODULE);
+				drawUiPanel(g, cardTexture, def.x, y, def.w, def.h, bg, border);
+				if (def.active) drawRoundFill(g, def.x + 7, y + 10, 2, def.h - 20, 1, flowAccent(0.45F, 0.92F * a));
+				g.drawString(font, trimToWidth(font, def.title, def.w - 100), def.x + 17, y + 9, TEXT_PRIMARY, true);
+				g.drawString(font, trimToWidth(font, def.sub, def.w - 32), def.x + 17, y + 27, TEXT_MUTED, false);
 				if (!def.badge.isEmpty()) {
 					int badgeW = Math.max(38, font.width(def.badge) + 16);
-					drawRoundFill(g, def.x + def.w - badgeW - 12, y + 12, badgeW, 20, 8,
-							def.active ? flowDark(0.65F, 0.88F * a) : withAlpha(0xFF202B3B, a));
-					g.drawCenteredString(font, def.badge, def.x + def.w - badgeW / 2 - 12, y + 18,
+					Identifier badgeTexture = def.active ? UI_BADGE_ON : UI_BADGE;
+					drawUiPanel(g, badgeTexture, def.x + def.w - badgeW - 10, y + 7, badgeW, 18,
+							def.active ? flowDark(0.65F, 0.88F * a) : withAlpha(0xFF15111F, a),
+							def.active ? flowAccent(0.7F, 0.7F * a) : withAlpha(0x333E3553, a));
+					g.drawCenteredString(font, def.badge, def.x + def.w - badgeW / 2 - 10, y + 12,
 							def.active ? TEXT_PRIMARY : TEXT_MUTED);
 				}
 				cards.add(new CardRect(def.x, y, def.w, def.h, def.action, def.title, def.sub, def.badge, def.active));
