@@ -1561,8 +1561,8 @@ public class ExampleMod implements ClientModInitializer {
 			int cx = left + sideW + 22;
 
 			// Monochrome skin: graphite surfaces, silver edges and a recessed navigation rail.
-			drawUiPanel(g, UI_WINDOW, left, top, panelW, panelH, palettePanelFill(0.98F * a), flowAccent(0.35F, 0.72F * a));
-			drawUiPanel(g, UI_SIDEBAR, left + 8, top + 8, sideW + 5, panelH - 16, palettePanelInner(0.98F * a), flowAccent(0.35F, 0.45F * a));
+			drawRoundPanel(g, left, top, panelW, panelH, 12, palettePanelFill(0.98F * a), flowAccent(0.35F, 0.72F * a));
+			drawRoundPanel(g, left + 8, top + 8, sideW + 5, panelH - 16, 9, palettePanelInner(0.98F * a), flowAccent(0.35F, 0.45F * a));
 			g.fill(left + sideW + 13, top + 22, left + sideW + 14, top + panelH - 22, flowDark(0.85F, 0.32F * a));
 			drawUiStretch(g, UI_LOGO_TILE, left + 20, top + 20, 43, 43, flowDark(0.2F, a), flowAccent(0.4F, a), 9);
 			drawUiIcon(g, UI_ICON_BRAND, left + 29, top + 29, 26);
@@ -1585,7 +1585,7 @@ public class ExampleMod implements ClientModInitializer {
 				}, tab.label, "", "", active));
 				navY += 36;
 			}
-			drawUiPanel(g, UI_TAB_ACTIVE, left + 17, Math.round(tabIndicatorY), sideW - 34, 34, flowDark(0.45F, 0.78F * a), flowAccent(0.7F, 0.65F * a));
+			drawRoundPanel(g, left + 17, Math.round(tabIndicatorY), sideW - 34, 34, 7, flowDark(0.45F, 0.78F * a), flowAccent(0.7F, 0.65F * a));
 			for (CardRect tab : tabRects) {
 				boolean hover = mouseX >= tab.x && mouseX <= tab.x + tab.w && mouseY >= tab.y && mouseY <= tab.y + tab.h;
 				int color = tab.active ? TEXT_PRIMARY : (hover ? flowAccent(0.2F, a) : TEXT_MUTED);
@@ -1602,13 +1602,13 @@ public class ExampleMod implements ClientModInitializer {
 
 			// Sidebar footer.
 			int footerY = top + panelH - 78;
-			drawUiPanel(g, UI_FOOTER, left + 17, footerY, sideW - 34, 45, palettePanelInner(0.88F * a), flowAccent(1.1F, 0.45F * a));
+			drawRoundPanel(g, left + 17, footerY, sideW - 34, 45, 7, palettePanelInner(0.88F * a), flowAccent(1.1F, 0.45F * a));
 			g.drawString(font, "SHIFT", left + 29, footerY + 8, flowAccent(0.4F, a), false);
 			g.drawString(font, "ОТКРЫТЬ МЕНЮ", left + 83, footerY + 9, TEXT_MUTED, false);
 			g.drawString(font, "J", left + 29, footerY + 24, flowAccent(1.2F, a), false);
 			g.drawString(font, "РЕДАКТОР ИНТЕРФЕЙСА", left + 83, footerY + 25, TEXT_MUTED, false);
 			int exitY = top + panelH - 31;
-			drawUiPanel(g, UI_MODULE, left + 17, exitY, sideW - 34, 26, palettePanelFill(0.96F * a), flowAccent(0.8F, 0.28F * a));
+			drawRoundPanel(g, left + 17, exitY, sideW - 34, 26, 6, palettePanelFill(0.96F * a), flowAccent(0.8F, 0.28F * a));
 			g.drawString(font, "ЗАКРЫТЬ МЕНЮ", left + 29, exitY + 8, withAlpha(TEXT_MUTED, a), false);
 
 			// Header, current section and search.
@@ -1624,7 +1624,7 @@ public class ExampleMod implements ClientModInitializer {
 				searchBox.setX(cx + panelW - sideW - 210);
 				searchBox.setY(top + 23);
 				searchBox.setWidth(Math.max(90, Math.min(180, panelW - sideW - 72)));
-				drawUiPanel(g, UI_SEARCH, searchBox.getX(), searchBox.getY(), searchBox.getWidth(), searchBox.getHeight(), palettePanelFill(0.96F * a), flowAccent(0.7F, 0.75F * a));
+				drawRoundPanel(g, searchBox.getX(), searchBox.getY(), searchBox.getWidth(), searchBox.getHeight(), 6, palettePanelFill(0.96F * a), flowAccent(0.7F, 0.75F * a));
 			}
 
 			boolean themes = activeTab == Tab.THEMES;
@@ -1636,9 +1636,9 @@ public class ExampleMod implements ClientModInitializer {
 				customColorABox.setY(top + 103);
 				customColorBBox.setX(cx + 82);
 				customColorBBox.setY(top + 103);
-				drawUiPanel(g, UI_SEARCH, cx, top + 103, 76, 21, palettePanelFill(0.96F * a), flowAccent(0.7F, 0.75F * a));
-				drawUiPanel(g, UI_SEARCH, cx + 82, top + 103, 76, 21, palettePanelFill(0.96F * a), flowAccent(0.7F, 0.75F * a));
-				drawUiPanel(g, UI_BADGE_ON, cx + 164, top + 103, 58, 22, flowDark(0.4F, 0.9F * a), flowAccent(0.5F, 0.8F * a));
+				drawRoundPanel(g, cx, top + 103, 76, 21, 5, palettePanelFill(0.96F * a), flowAccent(0.7F, 0.75F * a));
+				drawRoundPanel(g, cx + 82, top + 103, 76, 21, 5, palettePanelFill(0.96F * a), flowAccent(0.7F, 0.75F * a));
+				drawRoundPanel(g, cx + 164, top + 103, 58, 22, 5, flowDark(0.4F, 0.9F * a), flowAccent(0.5F, 0.8F * a));
 				g.drawCenteredString(font, "APPLY", cx + 193, top + 110, TEXT_PRIMARY);
 				drawRoundPanel(g, cx + 230, top + 103, 20, 22, 6, customColorA, flowAccent(0.3F, a));
 				drawRoundPanel(g, cx + 256, top + 103, 20, 22, 6, customColorB, flowAccent(1.1F, a));
@@ -1649,37 +1649,42 @@ public class ExampleMod implements ClientModInitializer {
 			int contentY = top + (themes ? 142 : 91);
 			int gap = 11;
 			int contentW = Math.max(110, panelW - sideW - 42);
-			int columns = contentW >= 300 ? 2 : 1;
+			int columns = contentW >= 440 ? 2 : 1; // keep readable full-width cards on compact 540px menus
 			int cardW = columns == 2 ? (contentW - gap) / 2 : contentW;
 			int cardH = 58;
 			List<CardRect> definitions = buildDefinitions(cx, contentY, cardW, cardH, gap, query, columns);
 			int rows = (definitions.size() + columns - 1) / columns;
-			int visibleH = top + panelH - 22 - contentY;
+			int clipTop = contentY;
+			int clipBottom = top + panelH - 24; // keep a clean bottom inset above the window edge
+			int visibleH = Math.max(1, clipBottom - clipTop);
 			int maxScroll = Math.max(0, rows * (cardH + gap) - visibleH);
 			targetScroll = Math.min(targetScroll, maxScroll);
 
-			g.enableScissor(cx - 2, contentY - 2, left + panelW - 15, top + panelH - 14);
+			g.enableScissor(cx, clipTop, left + panelW - 14, clipBottom);
 			for (CardRect def : definitions) {
 				int y = def.y - Math.round(smoothScroll);
 				boolean hover = mouseX >= def.x && mouseX <= def.x + def.w && mouseY >= y && mouseY <= y + def.h
-						&& mouseY >= contentY && mouseY <= top + panelH - 14;
+						&& mouseY >= clipTop && mouseY <= clipBottom;
 				int bg = def.active ? palettePanelInner(0.94F * a) : palettePanelFill(0.94F * a);
 				int border = def.active ? flowAccent(0.8F, 0.86F * a) : withAlpha(hover ? flowAccent(0.25F, 0.38F) : 0x667A818A, a);
 				Identifier cardTexture = def.active ? UI_MODULE_ACTIVE : (hover ? UI_MODULE_HOVER : UI_MODULE);
-				drawUiPanel(g, cardTexture, def.x, y, def.w, def.h, bg, border);
+				drawRoundPanel(g, def.x, y, def.w, def.h, 7, bg, border);
 				if (def.active) drawRoundFill(g, def.x + 7, y + 10, 2, def.h - 20, 1, flowAccent(0.45F, 0.92F * a));
-				g.drawString(font, trimToWidth(font, def.title, def.w - 100), def.x + 18, y + 11, TEXT_PRIMARY, false);
-				g.drawString(font, trimToWidth(font, def.sub, def.w - 32), def.x + 18, y + 34, TEXT_MUTED, false);
+				int badgeW = def.badge.isEmpty() ? 0 : Math.max(46, font.width(def.badge) + 20);
+				int textW = Math.max(24, def.w - badgeW - (badgeW == 0 ? 28 : 48));
+				g.drawString(font, trimToWidth(font, def.title, textW), def.x + 18, y + 11, TEXT_PRIMARY, false);
+				g.drawString(font, trimToWidth(font, def.sub, textW), def.x + 18, y + 34, TEXT_MUTED, false);
 				if (!def.badge.isEmpty()) {
-					int badgeW = Math.max(46, font.width(def.badge) + 20);
 					Identifier badgeTexture = def.active ? UI_BADGE_ON : UI_BADGE;
-					drawUiPanel(g, badgeTexture, def.x + def.w - badgeW - 12, y + 10, badgeW, 22,
+					drawRoundPanel(g, def.x + def.w - badgeW - 12, y + 10, badgeW, 22, 5,
 							def.active ? flowDark(0.65F, 0.88F * a) : palettePanelFill(0.92F * a),
 							def.active ? flowAccent(0.7F, 0.7F * a) : flowAccent(0.85F, 0.24F * a));
 					g.drawCenteredString(font, def.badge, def.x + def.w - badgeW / 2 - 12, y + 17,
 							def.active ? TEXT_PRIMARY : TEXT_MUTED);
 				}
-				cards.add(new CardRect(def.x, y, def.w, def.h, def.action, def.title, def.sub, def.badge, def.active));
+				if (y + def.h > clipTop && y < clipBottom) {
+					cards.add(new CardRect(def.x, Math.max(y, clipTop), def.w, Math.min(y + def.h, clipBottom) - Math.max(y, clipTop), def.action, def.title, def.sub, def.badge, def.active));
+				}
 			}
 			g.disableScissor();
 			super.render(g, mouseX, mouseY, partialTick);
