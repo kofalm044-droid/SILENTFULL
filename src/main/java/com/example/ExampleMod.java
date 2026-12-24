@@ -12,15 +12,18 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
@@ -48,20 +51,20 @@ public class ExampleMod implements ClientModInitializer {
     }
 
     private enum SwapMode { TALISMAN_TO_SPHERE, TALISMAN_TO_TALISMAN, SPHERE_TO_SPHERE }
-    private enum AirMode { SNAP, MATRIX, NATURAL }
+
+    private enum AirMode { MATRIX, SNAP, MATRIX_SNAP }
 
     private static final Map<Bind, KeyMapping> KEYS = new EnumMap<>(Bind.class);
     private static KeyMapping menuKey;
     private static SwapMode swapMode = SwapMode.TALISMAN_TO_SPHERE;
+    private static AirMode airMode = AirMode.MATRIX;
     private static boolean airHelperEnabled;
     private static boolean panicHidden;
     private static boolean savedAirHelper;
-    private static int targetMessageCooldown;
+    private static int airCooldown;
+    private static boolean hitThisFall;
     private static boolean pearlReturnSlot = true;
-    private static AirMode airMode = AirMode.NATURAL;
-    private static double airRange = 3.6;
-    // Line-of-sight is intentionally always required; targets behind blocks are ignored.
-    private static final boolean AIR_WALL_CHECK = true;
+    private static final double AIR_RANGE = 3.6;
 
     @Override
     public void onInitializeClient() {
@@ -132,42 +135,98 @@ public class ExampleMod implements ClientModInitializer {
     }
 
     private static void resetAirHelper() {
-        targetMessageCooldown = 0;
+        airCooldown = 0;
+        hitThisFall = false;
     }
 
-    /** Manual target assistance only: it never attacks or sends attack packets. */
     private static void tickAirHelper(Minecraft client, Player player) {
-        if (targetMessageCooldown > 0) targetMessageCooldown--;
-        if (client.level == null || client.screen != null) return;
+        if (airCooldown > 0) airCooldown--;
+        if (player.onGround()) hitThisFall = false;
+        if (client.level == null || client.gameMode == null || client.screen != null) return;
 
-        double rangeSq = airRange * airRange;
-        var candidates = client.level.getEntitiesOfClass(
+        double rangeSq = AIR_RANGE * AIR_RANGE;
+        LivingEntity target = client.level.getEntitiesOfClass(
                 LivingEntity.class,
-                player.getBoundingBox().inflate(airRange),
+                player.getBoundingBox().inflate(AIR_RANGE),
                 entity -> entity.isAlive() && entity != player
                         && entity.distanceToSqr(player) <= rangeSq
-                        && (!AIR_WALL_CHECK || player.hasLineOfSight(entity)));
+                        && player.hasLineOfSight(entity)
+                        && (airMode == AirMode.SNAP || isTargetInView(client, player, entity)))
+                .stream().min(Comparator.comparingDouble(entity -> entity.distanceToSqr(player))).orElse(null);
 
-        LivingEntity target = candidates.stream().min((a, b) -> {
-            if (airMode == AirMode.SNAP) {
-                return Double.compare(a.distanceToSqr(player), b.distanceToSqr(player));
-            }
-            double aDot = player.getLookAngle().dot(a.getBoundingBox().getCenter()
-                    .subtract(player.getEyePosition()).normalize());
-            double bDot = player.getLookAngle().dot(b.getBoundingBox().getCenter()
-                    .subtract(player.getEyePosition()).normalize());
-            if (airMode == AirMode.MATRIX) return Double.compare(bDot, aDot);
-            // NATURAL balances view direction and distance instead of snapping to one criterion.
-            double aScore = (1.0 - aDot) * 4.0 + a.distanceToSqr(player) / rangeSq * 0.5;
-            double bScore = (1.0 - bDot) * 4.0 + b.distanceToSqr(player) / rangeSq * 0.5;
-            return Double.compare(aScore, bScore);
-        }).orElse(null);
+        if (target == null || player.onGround() || hitThisFall || airCooldown > 0
+                || player.getAttackStrengthScale(0.5F) < 0.88F || !canAirStrike(player)) return;
 
-        // A small action-bar hint leaves the actual attack under the player's control.
-        if (target != null && targetMessageCooldown == 0) {
-            player.displayClientMessage(Component.literal("Air Helper • " + target.getDisplayName().getString()), true);
-            targetMessageCooldown = 12;
+        if (airMode == AirMode.SNAP) {
+            snapLookAt(player, target.getBoundingBox().getCenter(), 0.85F);
+        } else if (airMode == AirMode.MATRIX_SNAP) {
+            snapLookAt(player, target.getBoundingBox().getCenter(), 0.45F);
         }
+
+        if (player.isSprinting()) player.setSprinting(false);
+        client.gameMode.attack(player, target);
+        player.swing(InteractionHand.MAIN_HAND);
+        hitThisFall = true;
+        airCooldown = weaponCooldown(player.getMainHandItem());
+    }
+
+    private static void snapLookAt(Player player, Vec3 targetPos, float factor) {
+        Vec3 eyePos = player.getEyePosition(1.0F);
+        double dx = targetPos.x - eyePos.x;
+        double dy = targetPos.y - eyePos.y;
+        double dz = targetPos.z - eyePos.z;
+        double horiz = Math.sqrt(dx * dx + dz * dz);
+
+        float targetYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+        float targetPitch = (float) (-Math.toDegrees(Math.atan2(dy, horiz)));
+
+        float yawDiff = Mth.wrapDegrees(targetYaw - player.getYRot());
+        float pitchDiff = Mth.wrapDegrees(targetPitch - player.getXRot());
+
+        player.setYRot(player.getYRot() + yawDiff * factor);
+        player.setXRot(Mth.clamp(player.getXRot() + pitchDiff * factor, -90.0F, 90.0F));
+    }
+
+    private static boolean isTargetInView(Minecraft client, Player player, LivingEntity target) {
+        Vec3 eyePos = player.getEyePosition(1.0F);
+        Vec3 lookVec = player.getLookAngle().normalize();
+
+        double fovDeg = client.options.fov().get();
+        double halfFovRad = Math.toRadians(Mth.clamp(fovDeg * 0.55, 25.0, 85.0));
+        double minDot = Math.cos(halfFovRad);
+
+        AABB box = target.getBoundingBox();
+        Vec3[] checkPoints = new Vec3[] {
+                box.getCenter(),
+                new Vec3((box.minX + box.maxX) * 0.5, box.minY + 0.15, (box.minZ + box.maxZ) * 0.5),
+                new Vec3((box.minX + box.maxX) * 0.5, box.maxY - 0.15, (box.minZ + box.maxZ) * 0.5)
+        };
+
+        for (Vec3 point : checkPoints) {
+            Vec3 toPoint = point.subtract(eyePos);
+            double lenSq = toPoint.lengthSqr();
+            if (lenSq < 1.0e-6) return true;
+            double dot = lookVec.dot(toPoint.scale(1.0 / Math.sqrt(lenSq)));
+            if (dot >= minDot) return true;
+        }
+        return false;
+    }
+
+    private static boolean canAirStrike(Player player) {
+        return !player.isInWater() && !player.isInLava() && !player.onClimbable()
+                && !player.isPassenger() && !player.isFallFlying()
+                && player.getDeltaMovement().y < -0.02 && player.fallDistance > 0.0F;
+    }
+
+    private static int weaponCooldown(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return 4;
+        String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath().toLowerCase(Locale.ROOT);
+        if (id.contains("netherite_axe") || id.contains("diamond_axe")) return 12;
+        if (id.endsWith("_axe")) return 14;
+        if (id.endsWith("_sword")) return 7;
+        if (id.contains("trident") || id.contains("spear")) return 10;
+        if (id.endsWith("_pickaxe") || id.endsWith("_shovel")) return 11;
+        return 6;
     }
 
     private static void autoSwap(Minecraft client) {
@@ -178,7 +237,6 @@ public class ExampleMod implements ClientModInitializer {
 
         switch (swapMode) {
             case TALISMAN_TO_SPHERE -> {
-                // Alternate between a talisman and a sphere, based on the current offhand item.
                 if (isTalisman(offhand)) {
                     wantSphere = true;
                     wantTalisman = false;
@@ -294,7 +352,6 @@ public class ExampleMod implements ClientModInitializer {
         private final Map<Bind, Button> bindButtons = new EnumMap<>(Bind.class);
         private Button swapModeButton;
         private Button airModeButton;
-        private Button airRangeButton;
 
         private BindScreen() {
             super(Component.literal("UtilityMod — бинды"));
@@ -305,27 +362,23 @@ public class ExampleMod implements ClientModInitializer {
             bindButtons.clear();
             int panelWidth = 310;
             int rowHeight = 25;
-            int panelHeight = 140 + Bind.values().length * rowHeight + 34;
+            int panelHeight = 108 + Bind.values().length * rowHeight + 34;
             int left = (this.width - panelWidth) / 2;
             int top = (this.height - panelHeight) / 2;
+
             swapModeButton = addRenderableWidget(Button.builder(
                     Component.literal(swapModeName()), button -> {
                         swapMode = SwapMode.values()[(swapMode.ordinal() + 1) % SwapMode.values().length];
                         button.setMessage(Component.literal(swapModeName()));
-                    }).bounds(left + 12, top + 35, panelWidth - 24, 21).build());
+                    }).bounds(left + 12, top + 35, panelWidth - 24, 20).build());
 
             airModeButton = addRenderableWidget(Button.builder(
-                    Component.literal(airModeName()), button -> {
+                    Component.literal("Air Helper: " + airModeName()), button -> {
                         airMode = AirMode.values()[(airMode.ordinal() + 1) % AirMode.values().length];
-                        button.setMessage(Component.literal(airModeName()));
-                    }).bounds(left + 12, top + 60, panelWidth - 24, 21).build());
-            airRangeButton = addRenderableWidget(Button.builder(
-                    Component.literal(airRangeName()), button -> {
-                        airRange = airRange >= 6.0 ? 2.0 : Math.min(6.0, airRange + 0.5);
-                        button.setMessage(Component.literal(airRangeName()));
-                    }).bounds(left + 12, top + 85, panelWidth - 24, 21).build());
+                        button.setMessage(Component.literal("Air Helper: " + airModeName()));
+                    }).bounds(left + 12, top + 60, panelWidth - 24, 20).build());
 
-            int y = top + 120;
+            int y = top + 89;
 
             for (Bind bind : Bind.values()) {
                 final Bind selected = bind;
@@ -362,15 +415,13 @@ public class ExampleMod implements ClientModInitializer {
         public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
             this.renderBackground(graphics, mouseX, mouseY, partialTick);
             int panelWidth = 310;
-            int panelHeight = 140 + Bind.values().length * 25 + 34;
+            int panelHeight = 108 + Bind.values().length * 25 + 34;
             int left = (this.width - panelWidth) / 2;
             int top = (this.height - panelHeight) / 2;
             graphics.fill(left, top, left + panelWidth, top + panelHeight, 0xF0181818);
             graphics.fill(left, top, left + panelWidth, top + 2, 0xFFFFFFFF);
             graphics.drawCenteredString(this.font, "UTILITY MOD  /  KEYBINDS", this.width / 2, top + 12, 0xFFFFFFFF);
             graphics.drawCenteredString(this.font, "AUTOSWAP MODE", this.width / 2, top + 25, 0xFFB8B8B8);
-            graphics.drawCenteredString(this.font, "AIR HELPER  /  MANUAL ASSIST", this.width / 2, top + 48, 0xFFB8B8B8);
-            graphics.drawCenteredString(this.font, "Wall Check: ON  •  Attack: MANUAL", this.width / 2, top + 108, 0xFFB8B8B8);
             graphics.drawCenteredString(this.font, waitingFor == null
                     ? "Нажми на клавишу справа, чтобы изменить бинт"
                     : "Нажми новую клавишу (ESC — отмена)", this.width / 2, top + panelHeight - 43, 0xFFB8B8B8);
@@ -419,16 +470,15 @@ public class ExampleMod implements ClientModInitializer {
         }
 
         private static String airModeName() {
-            return "Air Helper Mode: " + airMode.name();
-        }
-
-        private static String airRangeName() {
-            return String.format(Locale.ROOT, "Target Range: %.1f blocks", airRange);
+            return switch (airMode) {
+                case MATRIX -> "Matrix";
+                case SNAP -> "Snap";
+                case MATRIX_SNAP -> "Matrix + Snap";
+            };
         }
 
         private static String keyName(Bind bind) {
             return bind.mapping == null ? "—" : bind.mapping.getTranslatedKeyMessage().getString();
         }
     }
-
 }
