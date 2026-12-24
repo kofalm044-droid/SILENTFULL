@@ -2,6 +2,7 @@ package com.example;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
@@ -40,6 +41,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Properties;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 
 public class ExampleMod implements ClientModInitializer {
 	public enum ThemeMode {
@@ -177,6 +184,9 @@ public class ExampleMod implements ClientModInitializer {
 	private static final Map<String, Float> effectAppearProgress = new HashMap<>();
 	private static double smoothFlowClock = 0.0;
 	private static long lastFrameNs = System.nanoTime();
+	private static String lastSavedConfig = "";
+	private static int configCheckTicks = 0;
+	private static final Path CONFIG_FILE = FabricLoader.getInstance().getConfigDir().resolve("silent-client.properties");
 
 	@Override
 	public void onInitializeClient() {
@@ -191,7 +201,9 @@ public class ExampleMod implements ClientModInitializer {
 			prevPressed.put(slot, false);
 		}
 
+		loadConfig();
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			if (++configCheckTicks >= 10) { configCheckTicks = 0; saveConfigIfChanged(); }
 			if (isTriggered(client, BindSlot.MENU) && client.screen == null) {
 				client.setScreen(new SilentMenuScreen(null));
 			}
@@ -608,6 +620,46 @@ public class ExampleMod implements ClientModInitializer {
 		}
 	}
 
+	private static String configSnapshot() {
+		StringBuilder b = new StringBuilder();
+		b.append(activeTheme.name()).append('|').append(activeSwapMode.name()).append('|').append(colorFlowEnabled).append('|').append(flowSpeedLevel).append('|').append(customColorsEnabled).append('|').append(customColorA).append('|').append(customColorB);
+		b.append('|').append(hudVisible).append('|').append(showWatermark).append('|').append(showPotions).append('|').append(showTargetHud).append('|').append(showCombo).append('|').append(showSwapStatus).append('|').append(soundOnToggle).append('|').append(airHelperEnabled);
+		b.append('|').append(bindTrapEnabled).append('|').append(bindDesorEnabled).append('|').append(bindPlastEnabled).append('|').append(bindExtraFtEnabled).append('|').append(pearlReturnSlot);
+		for (BindSlot slot : BindSlot.values()) b.append('|').append(slot.name()).append('=').append(slot.keyCode);
+		for (Map.Entry<String, HudPart> e : HUD_PARTS.entrySet()) { HudPart h = e.getValue(); b.append('|').append(e.getKey()).append('=').append(h.x).append(',').append(h.y).append(',').append(h.scale); }
+		return b.toString();
+	}
+	private static void loadConfig() {
+		if (!Files.exists(CONFIG_FILE)) { lastSavedConfig = configSnapshot(); return; }
+		Properties p = new Properties();
+		try (InputStream in = Files.newInputStream(CONFIG_FILE)) {
+			p.load(in);
+			activeTheme = ThemeMode.valueOf(p.getProperty("theme", activeTheme.name()));
+			activeSwapMode = SwapMode.valueOf(p.getProperty("swapMode", activeSwapMode.name()));
+			colorFlowEnabled = Boolean.parseBoolean(p.getProperty("colorFlow", "true"));
+			flowSpeedLevel = Integer.parseInt(p.getProperty("flowSpeed", "1"));
+			customColorsEnabled = Boolean.parseBoolean(p.getProperty("customColors", "false"));
+			customColorA = Integer.parseInt(p.getProperty("colorA", Integer.toString(customColorA)));
+			customColorB = Integer.parseInt(p.getProperty("colorB", Integer.toString(customColorB)));
+			hudVisible = Boolean.parseBoolean(p.getProperty("hudVisible", "true"));
+			showWatermark = Boolean.parseBoolean(p.getProperty("showWatermark", "true")); showPotions = Boolean.parseBoolean(p.getProperty("showPotions", "true")); showTargetHud = Boolean.parseBoolean(p.getProperty("showTargetHud", "true")); showCombo = Boolean.parseBoolean(p.getProperty("showCombo", "true")); showSwapStatus = Boolean.parseBoolean(p.getProperty("showSwapStatus", "true")); soundOnToggle = Boolean.parseBoolean(p.getProperty("soundOnToggle", "true")); airHelperEnabled = Boolean.parseBoolean(p.getProperty("airHelperEnabled", "false"));
+			bindTrapEnabled = Boolean.parseBoolean(p.getProperty("bindTrapEnabled", "true")); bindDesorEnabled = Boolean.parseBoolean(p.getProperty("bindDesorEnabled", "true")); bindPlastEnabled = Boolean.parseBoolean(p.getProperty("bindPlastEnabled", "true")); bindExtraFtEnabled = Boolean.parseBoolean(p.getProperty("bindExtraFtEnabled", "true")); pearlReturnSlot = Boolean.parseBoolean(p.getProperty("pearlReturnSlot", "true"));
+			for (BindSlot slot : BindSlot.values()) { int key = Integer.parseInt(p.getProperty("bind." + slot.name(), Integer.toString(slot.keyCode))); slot.keyCode = key; KeyMapping km = keyMappings.get(slot); if (km != null) km.setKey(InputConstants.Type.KEYSYM.getOrCreate(key)); }
+			for (Map.Entry<String, HudPart> e : HUD_PARTS.entrySet()) { HudPart h=e.getValue(); String[] v=p.getProperty("hud."+e.getKey(), h.x+","+h.y+","+h.scale).split(","); if(v.length==3){h.x=Integer.parseInt(v[0]);h.y=Integer.parseInt(v[1]);h.scale=Float.parseFloat(v[2]);} }
+		} catch (Exception ex) { System.err.println("[SILENT] Config load failed: " + ex.getMessage()); }
+		lastSavedConfig = configSnapshot();
+	}
+	private static void saveConfigIfChanged() {
+		String snapshot = configSnapshot(); if (snapshot.equals(lastSavedConfig)) return;
+		Properties p = new Properties();
+		p.setProperty("theme", activeTheme.name()); p.setProperty("swapMode", activeSwapMode.name()); p.setProperty("colorFlow", Boolean.toString(colorFlowEnabled)); p.setProperty("flowSpeed", Integer.toString(flowSpeedLevel)); p.setProperty("customColors", Boolean.toString(customColorsEnabled)); p.setProperty("colorA", Integer.toString(customColorA)); p.setProperty("colorB", Integer.toString(customColorB));
+		p.setProperty("hudVisible", Boolean.toString(hudVisible)); p.setProperty("showWatermark", Boolean.toString(showWatermark)); p.setProperty("showPotions", Boolean.toString(showPotions)); p.setProperty("showTargetHud", Boolean.toString(showTargetHud)); p.setProperty("showCombo", Boolean.toString(showCombo)); p.setProperty("showSwapStatus", Boolean.toString(showSwapStatus)); p.setProperty("soundOnToggle", Boolean.toString(soundOnToggle)); p.setProperty("airHelperEnabled", Boolean.toString(airHelperEnabled));
+		p.setProperty("bindTrapEnabled", Boolean.toString(bindTrapEnabled)); p.setProperty("bindDesorEnabled", Boolean.toString(bindDesorEnabled)); p.setProperty("bindPlastEnabled", Boolean.toString(bindPlastEnabled)); p.setProperty("bindExtraFtEnabled", Boolean.toString(bindExtraFtEnabled)); p.setProperty("pearlReturnSlot", Boolean.toString(pearlReturnSlot));
+		for (BindSlot slot : BindSlot.values()) p.setProperty("bind."+slot.name(), Integer.toString(slot.keyCode));
+		for (Map.Entry<String,HudPart> e : HUD_PARTS.entrySet()) { HudPart h=e.getValue(); p.setProperty("hud."+e.getKey(), h.x+","+h.y+","+h.scale); }
+		try { Files.createDirectories(CONFIG_FILE.getParent()); try(OutputStream out=Files.newOutputStream(CONFIG_FILE)){p.store(out,"SILENT client settings");} lastSavedConfig=snapshot; } catch(IOException ex) { System.err.println("[SILENT] Config save failed: "+ex.getMessage()); }
+	}
+
 	private void renderHud(GuiGraphics graphics, DeltaTracker deltaTracker) {
 		float dt = frameDeltaSec();
 		tickFlowClock(dt);
@@ -740,8 +792,7 @@ public class ExampleMod implements ClientModInitializer {
 	}
 
 	private static void drawGlowPill(GuiGraphics graphics, int x, int y, int w, int h, int radius, float phase, float alpha01) {
-		graphics.fill(x - 3, y - 2, x + w + 3, y + h + 2, flowAccent(phase, 0.14F * alpha01));
-		graphics.fill(x - 1, y - 1, x + w + 1, y + h + 1, flowAccent(phase + 0.4F, 0.30F * alpha01));
+		graphics.fill(x - 1, y - 1, x + w + 1, y + h + 1, flowAccent(phase + 0.4F, 0.18F * alpha01));
 		graphics.fill(x, y, x + w, y + h, withAlpha(activeTheme.glassBg, alpha01));
 		graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, withAlpha(activeTheme.glassInner, alpha01));
 		drawGradientBorder(graphics, x, y, w, h, phase, alpha01);
@@ -749,38 +800,24 @@ public class ExampleMod implements ClientModInitializer {
 	}
 
 	private static void drawGradientBorder(GuiGraphics graphics, int x, int y, int w, int h, float phase, float alpha01) {
-		int segs = 18;
-		for (int i = 0; i < segs; i++) {
-			float t0 = (float) i / segs;
-			float t1 = (float) (i + 1) / segs;
-			int x0 = x + Math.round(w * t0);
-			int x1 = x + Math.round(w * t1);
-			graphics.fill(x0, y, Math.max(x0 + 1, x1), y + 1, flowAccent(phase + t0 * 2.2F, 0.90F * alpha01));
-			graphics.fill(x0, y + h - 1, Math.max(x0 + 1, x1), y + h, flowDark(phase + t0 * 2.2F + 1.1F, 0.90F * alpha01));
-		}
-		for (int i = 0; i < 6; i++) {
-			float t0 = (float) i / 6;
-			float t1 = (float) (i + 1) / 6;
-			int y0 = y + Math.round(h * t0);
-			int y1 = y + Math.round(h * t1);
-			int col = flowAccent(phase + t0 * 1.4F, 0.82F * alpha01);
-			graphics.fill(x, y0, x + 1, Math.max(y0 + 1, y1), col);
-			graphics.fill(x + w - 1, y0, x + w, Math.max(y0 + 1, y1), col);
-		}
+		// Lightweight border: constant draw calls instead of dozens of tiny rectangles per HUD element.
+		int top = flowAccent(phase + 0.35F, 0.92F * alpha01);
+		int bottom = flowDark(phase + 1.15F, 0.82F * alpha01);
+		int side = flowAccent(phase + 1.8F, 0.78F * alpha01);
+		graphics.fill(x + 5, y, x + w - 5, y + 1, top);
+		graphics.fill(x + 5, y + h - 1, x + w - 5, y + h, bottom);
+		graphics.fill(x, y + 5, x + 1, y + h - 5, side);
+		graphics.fill(x + w - 1, y + 5, x + w, y + h - 5, side);
 	}
 
 	private static void drawSoftPanel(GuiGraphics g, int x, int y, int w, int h, int radius, int fill, int border) {
-		for (int row = 0; row < h; row++) {
-			int inset = row < radius ? radius - row : row >= h - radius ? row - (h - radius) + 1 : 0;
-			int left = x + Math.max(0, inset); int right = x + w - Math.max(0, inset);
-			if (right > left) g.fill(left, y + row, right, y + row + 1, fill);
-		}
-		for (int i = 0; i < w; i++) {
-			int inset = i < radius ? radius - i : i >= w - radius ? i - (w - radius) + 1 : 0;
-			int top = y + Math.max(0, inset), bottom = y + h - Math.max(0, inset);
-			if (bottom > top) { g.fill(x + i, top, x + i + 1, top + 1, border); g.fill(x + i, bottom - 1, x + i + 1, bottom, border); }
-		}
-		for (int j = radius; j < h - radius; j++) { g.fill(x, y + j, x + 1, y + j + 1, border); g.fill(x + w - 1, y + j, x + w, y + j + 1, border); }
+		// Constant-time panel rendering; avoid per-pixel fill loops on every frame.
+		g.fill(x + radius, y, x + w - radius, y + h, fill);
+		g.fill(x, y + radius, x + w, y + h - radius, fill);
+		g.fill(x + radius, y, x + w - radius, y + 1, border);
+		g.fill(x + radius, y + h - 1, x + w - radius, y + h, border);
+		g.fill(x, y + radius, x + 1, y + h - radius, border);
+		g.fill(x + w - 1, y + radius, x + w, y + h - radius, border);
 	}
 
 	private static void drawRectBorder(GuiGraphics graphics, int x, int y, int w, int h, int color) {
@@ -797,7 +834,7 @@ public class ExampleMod implements ClientModInitializer {
 	}
 
 	private static void drawGradientBar(GuiGraphics graphics, int x, int y, int w, int h, int left, int right) {
-		int steps = Math.max(1, Math.min(28, w));
+		int steps = Math.max(1, Math.min(8, w));
 		for (int i = 0; i < steps; i++) {
 			float t0 = (float) i / steps;
 			float t1 = (float) (i + 1) / steps;
