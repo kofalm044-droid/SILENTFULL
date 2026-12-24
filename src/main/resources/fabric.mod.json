@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "id": "examplemod",
+  "id": "<modid>",
   "version": "${version}",
-  "name": "Example Mod",
+  "name": "SILENT",
   "environment": "client",
   "entrypoints": {
     "client": [
@@ -10,6 +10,6 @@
     ]
   },
   "mixins": [
-    "examplemod.mixins.json"
+    "<modid>.mixins.json"
   ]
 }
