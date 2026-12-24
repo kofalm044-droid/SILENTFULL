@@ -17,9 +17,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          cache: gradle
 
       - name: Build mod jar
-        run: ./gradlew clean build --no-daemon --rerun-tasks --stacktrace
+        run: ./gradlew clean build --no-daemon --stacktrace
 
       - name: Inspect built jars
         run: |
