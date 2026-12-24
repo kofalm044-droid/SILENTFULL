@@ -9,6 +9,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
@@ -342,14 +343,15 @@ public class ExampleMod implements ClientModInitializer {
         }
 
         @Override
-        public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        public boolean keyPressed(KeyEvent event) {
+            int keyCode = event.key();
             if (waitingFor != null) {
                 if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
                     waitingFor = null;
                     refreshButtons();
                     return true;
                 }
-                waitingFor.mapping.setKey(InputConstants.getKey(keyCode, scanCode));
+                waitingFor.mapping.setKey(InputConstants.getKey(event));
                 KeyMapping.resetMapping();
                 Minecraft.getInstance().options.save();
                 waitingFor = null;
@@ -360,7 +362,7 @@ public class ExampleMod implements ClientModInitializer {
                 onClose();
                 return true;
             }
-            return super.keyPressed(keyCode, scanCode, modifiers);
+            return super.keyPressed(event);
         }
 
         @Override
@@ -374,7 +376,7 @@ public class ExampleMod implements ClientModInitializer {
         }
 
         private static String keyName(Bind bind) {
-            return bind.mapping == null ? "—" : bind.mapping.getKey().getDisplayName().getString();
+            return bind.mapping == null ? "—" : bind.mapping.getTranslatedKeyMessage().getString();
         }
     }
 
