@@ -1,20 +1,15 @@
 {
   "schemaVersion": 1,
-  "id": "silenthud",
+  "id": "examplemod",
   "version": "${version}",
-  "name": "SilentHud",
-  "description": "Client-side HUD mod for Minecraft Fabric.",
-  "authors": ["kofalm044-droid"],
+  "name": "Example Mod",
   "environment": "client",
   "entrypoints": {
     "client": [
       "com.example.ExampleMod"
     ]
   },
-  "depends": {
-    "fabricloader": ">=0.20.1",
-    "minecraft": "~1.21.11",
-    "java": ">=21",
-    "fabric-api": "*"
-  }
+  "mixins": [
+    "examplemod.mixins.json"
+  ]
 }
