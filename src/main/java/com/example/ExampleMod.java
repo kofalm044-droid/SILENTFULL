@@ -8,6 +8,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
@@ -15,14 +16,12 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
@@ -83,8 +82,11 @@ public class ExampleMod implements ClientModInitializer {
     private static boolean hitThisFall;
     private static boolean triggerHitThisFall;
     private static boolean pearlReturnSlot = true;
-    private static final double AIR_RANGE = 3.25;
-    private static final double TRIGGER_RANGE = 3.2;
+
+    private static final double MIN_RANGE = 2.40;
+    private static final double MAX_RANGE = 4.50;
+    private static double combatRange = 3.25;
+
     private static final float MAX_STEP_YAW = 12.0F;
     private static final float MAX_STEP_PITCH = 8.0F;
 
@@ -244,7 +246,8 @@ public class ExampleMod implements ClientModInitializer {
         if (client.gameMode == null || client.screen != null || actionPauseTicks > 0) return;
         if (airHelperEnabled && airMode == AirMode.LOCK_HIT && rotAttackDelayTicks > 0) return;
 
-        LivingEntity target = getCrosshairLivingTarget(client, player, TRIGGER_RANGE);
+        boolean requireLos = !(airHelperEnabled && airMode == AirMode.LOCK_HIT);
+        LivingEntity target = findNearestTarget(client, player, combatRange, requireLos);
         if (target == null) return;
 
         if (triggerCooldown > 0 || player.swingTime > 0) return;
@@ -275,8 +278,8 @@ public class ExampleMod implements ClientModInitializer {
         if (client.level == null || client.gameMode == null || client.screen != null) return;
         if (actionPauseTicks > 0) return;
 
-        LivingEntity crosshairTarget = getCrosshairLivingTarget(client, player, AIR_RANGE);
-        LivingEntity target = crosshairTarget != null ? crosshairTarget : findNearestTarget(client, player);
+        boolean requireLos = !aimOnlyForTrigger; // LOCK_HIT: 360° FOV без проверки линии взгляда
+        LivingEntity target = findNearestTarget(client, player, combatRange, requireLos);
         if (target == null) return;
 
         AABB box = target.getBoundingBox();
@@ -288,8 +291,7 @@ public class ExampleMod implements ClientModInitializer {
         );
 
         if (aimOnlyForTrigger) {
-            if (crosshairTarget == target) return;
-            boolean rotated = gentleAssistIfClose(player, aimPoint, 30.0F, 0.28F);
+            boolean rotated = gentleAssist(player, aimPoint, 0.65F, true);
             if (rotated) {
                 rotAttackDelayTicks = 1;
             }
@@ -300,13 +302,13 @@ public class ExampleMod implements ClientModInitializer {
                 || player.getAttackStrengthScale(0.92F) < 0.92F || !canCritStrike(player)) return;
 
         if (airMode == AirMode.MATRIX_SNAP) {
-            boolean rotated = gentleAssistIfClose(player, aimPoint, 26.0F, 0.22F);
+            boolean rotated = gentleAssist(player, aimPoint, 0.22F, false);
             if (rotated) {
                 rotAttackDelayTicks = 1;
                 return;
             }
         } else if (airMode == AirMode.SNAP) {
-            boolean rotated = gentleAssistIfClose(player, aimPoint, 32.0F, 0.35F);
+            boolean rotated = gentleAssist(player, aimPoint, 0.35F, false);
             if (rotated) {
                 rotAttackDelayTicks = 1;
                 return;
@@ -314,7 +316,6 @@ public class ExampleMod implements ClientModInitializer {
         }
 
         if (rotAttackDelayTicks > 0) return;
-        if (crosshairTarget == null && !isTargetInView(client, player, target)) return;
 
         if (player.isSprinting()) player.setSprinting(false);
         client.gameMode.attack(player, target);
@@ -325,44 +326,41 @@ public class ExampleMod implements ClientModInitializer {
         airCooldown = weaponCooldown(player.getMainHandItem());
     }
 
-    private static LivingEntity getCrosshairLivingTarget(Minecraft client, Player player, double maxRange) {
-        if (!(client.hitResult instanceof EntityHitResult entityHit)) return null;
-        Entity entity = entityHit.getEntity();
-        if (!(entity instanceof LivingEntity living) || !living.isAlive() || living == player) return null;
-        if (living.distanceToSqr(player) > maxRange * maxRange) return null;
-        return living;
-    }
-
-    private static LivingEntity findNearestTarget(Minecraft client, Player player) {
-        double rangeSq = AIR_RANGE * AIR_RANGE;
+    private static LivingEntity findNearestTarget(Minecraft client, Player player, double range, boolean requireLineOfSight) {
+        double rangeSq = range * range;
         return client.level.getEntitiesOfClass(
                         LivingEntity.class,
-                        player.getBoundingBox().inflate(AIR_RANGE),
+                        player.getBoundingBox().inflate(range),
                         entity -> entity.isAlive() && entity != player
                                 && entity.distanceToSqr(player) <= rangeSq
-                                && player.hasLineOfSight(entity)
-                                && isTargetInView(client, player, entity))
+                                && (!requireLineOfSight || player.hasLineOfSight(entity)))
                 .stream()
                 .min(Comparator.comparingDouble(entity -> entity.distanceToSqr(player)))
                 .orElse(null);
     }
 
-    private static boolean gentleAssistIfClose(Player player, Vec3 targetPos, float maxConeDeg, float factor) {
+    private static boolean gentleAssist(Player player, Vec3 targetPos, float factor, boolean full360) {
         Vec3 eyePos = player.getEyePosition(1.0F);
         double dx = targetPos.x - eyePos.x;
         double dy = targetPos.y - eyePos.y;
         double dz = targetPos.z - eyePos.z;
         double horiz = Math.sqrt(dx * dx + dz * dz);
-        if (horiz < 0.65) return false;
 
         float targetYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
-        float targetPitch = Mth.clamp((float) (-Math.toDegrees(Math.atan2(dy, horiz))), -80.0F, 80.0F);
+        float targetPitch = Mth.clamp((float) (-Math.toDegrees(Math.atan2(dy, Math.max(horiz, 1.0e-4)))), -80.0F, 80.0F);
 
         float yawDiff = Mth.wrapDegrees(targetYaw - player.getYRot());
         float pitchDiff = Mth.wrapDegrees(targetPitch - player.getXRot());
 
-        if (Math.abs(yawDiff) > maxConeDeg || Math.abs(pitchDiff) > maxConeDeg) return false;
         if (Math.abs(yawDiff) < 1.2F && Math.abs(pitchDiff) < 1.2F) return false;
+
+        if (full360) {
+            float yawStep = yawDiff * factor;
+            float pitchStep = pitchDiff * factor;
+            player.setYRot(player.getYRot() + yawStep);
+            player.setXRot(Mth.clamp(player.getXRot() + pitchStep, -85.0F, 85.0F));
+            return true;
+        }
 
         ThreadLocalRandom rng = ThreadLocalRandom.current();
         float yawStep = Mth.clamp(yawDiff * factor, -MAX_STEP_YAW, MAX_STEP_YAW) + rng.nextFloat(-0.6F, 0.6F);
@@ -371,31 +369,6 @@ public class ExampleMod implements ClientModInitializer {
         player.setYRot(player.getYRot() + yawStep);
         player.setXRot(Mth.clamp(player.getXRot() + pitchStep, -85.0F, 85.0F));
         return true;
-    }
-
-    private static boolean isTargetInView(Minecraft client, Player player, LivingEntity target) {
-        Vec3 eyePos = player.getEyePosition(1.0F);
-        Vec3 lookVec = player.getLookAngle().normalize();
-
-        double fovDeg = client.options.fov().get();
-        double halfFovRad = Math.toRadians(Mth.clamp(fovDeg * 0.45, 22.0, 70.0));
-        double minDot = Math.cos(halfFovRad);
-
-        AABB box = target.getBoundingBox();
-        Vec3[] checkPoints = new Vec3[] {
-                box.getCenter(),
-                new Vec3((box.minX + box.maxX) * 0.5, box.minY + 0.15, (box.minZ + box.maxZ) * 0.5),
-                new Vec3((box.minX + box.maxX) * 0.5, box.maxY - 0.15, (box.minZ + box.maxZ) * 0.5)
-        };
-
-        for (Vec3 point : checkPoints) {
-            Vec3 toPoint = point.subtract(eyePos);
-            double lenSq = toPoint.lengthSqr();
-            if (lenSq < 1.0e-6) return true;
-            double dot = lookVec.dot(toPoint.scale(1.0 / Math.sqrt(lenSq)));
-            if (dot >= minDot) return true;
-        }
-        return false;
     }
 
     private static boolean canCritStrike(Player player) {
@@ -547,6 +520,7 @@ public class ExampleMod implements ClientModInitializer {
             airHelperEnabled = parseBool(raw, "airHelperEnabled", airHelperEnabled);
             triggerBotEnabled = parseBool(raw, "triggerBotEnabled", triggerBotEnabled);
             pearlReturnSlot = parseBool(raw, "pearlReturnSlot", pearlReturnSlot);
+            combatRange = Mth.clamp(parseDouble(raw, "combatRange", combatRange), MIN_RANGE, MAX_RANGE);
         } catch (Exception ignored) {
         }
     }
@@ -561,7 +535,8 @@ public class ExampleMod implements ClientModInitializer {
                     + "  \"triggerMode\": \"" + triggerMode.name() + "\",\n"
                     + "  \"airHelperEnabled\": " + airHelperEnabled + ",\n"
                     + "  \"triggerBotEnabled\": " + triggerBotEnabled + ",\n"
-                    + "  \"pearlReturnSlot\": " + pearlReturnSlot + "\n"
+                    + "  \"pearlReturnSlot\": " + pearlReturnSlot + ",\n"
+                    + "  \"combatRange\": " + String.format(Locale.ROOT, "%.2f", combatRange) + "\n"
                     + "}\n";
             Files.writeString(path, json, StandardCharsets.UTF_8);
         } catch (Exception ignored) {
@@ -592,6 +567,48 @@ public class ExampleMod implements ClientModInitializer {
         return fallback;
     }
 
+    private static double parseDouble(String json, String key, double fallback) {
+        String marker = "\"" + key + "\": ";
+        int idx = json.indexOf(marker);
+        if (idx < 0) return fallback;
+        int start = idx + marker.length();
+        int end = start;
+        while (end < json.length() && (Character.isDigit(json.charAt(end)) || json.charAt(end) == '.' || json.charAt(end) == '-')) {
+            end++;
+        }
+        try {
+            return Double.parseDouble(json.substring(start, end));
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+
+    private static final class RangeSlider extends AbstractSliderButton {
+        private RangeSlider(int x, int y, int width, int height) {
+            super(x, y, width, height, Component.empty(), toNormalized(combatRange));
+            updateMessage();
+        }
+
+        private static double toNormalized(double value) {
+            return Mth.clamp((value - MIN_RANGE) / (MAX_RANGE - MIN_RANGE), 0.0, 1.0);
+        }
+
+        @Override
+        protected void updateMessage() {
+            this.setMessage(Component.literal(
+                    String.format(Locale.ROOT, "Дальность: %.2f м", combatRange)));
+        }
+
+        @Override
+        protected void applyValue() {
+            double raw = MIN_RANGE + this.value * (MAX_RANGE - MIN_RANGE);
+            combatRange = Math.round(raw * 20.0) / 20.0; // шаг 0.05
+            this.value = toNormalized(combatRange);
+            updateMessage();
+            saveConfig();
+        }
+    }
+
     private static final class BindScreen extends Screen {
         private Bind waitingFor;
         private final Map<Bind, Button> bindButtons = new EnumMap<>(Bind.class);
@@ -600,12 +617,24 @@ public class ExampleMod implements ClientModInitializer {
             super(Component.literal("Бинды"));
         }
 
+        private static String airModeName() {
+            return airMode == AirMode.LOCK_HIT ? "LOCK_HIT (360°)" : airMode.name();
+        }
+
+        private static String triggerModeName() {
+            return triggerMode.name();
+        }
+
+        private static String swapModeName() {
+            return swapMode.name();
+        }
+
         @Override
         protected void init() {
             bindButtons.clear();
             int panelWidth = 310;
             int rowHeight = 25;
-            int panelHeight = 183 + Bind.values().length * rowHeight + 34;
+            int panelHeight = 208 + Bind.values().length * rowHeight + 34;
             int left = (this.width - panelWidth) / 2;
             int top = (this.height - panelHeight) / 2;
 
@@ -654,7 +683,9 @@ public class ExampleMod implements ClientModInitializer {
                         button.setMessage(Component.literal("Air Mode: " + airModeName()));
                     }).bounds(left + 12, top + 135, panelWidth - 24, 20).build());
 
-            int y = top + 164;
+            addRenderableWidget(new RangeSlider(left + 12, top + 160, panelWidth - 24, 20));
+
+            int y = top + 189;
 
             for (Bind bind : Bind.values()) {
                 final Bind selected = bind;
@@ -687,11 +718,15 @@ public class ExampleMod implements ClientModInitializer {
             }
         }
 
+        private String keyName(Bind bind) {
+            return bind.mapping != null ? bind.mapping.getTranslatedKeyMessage().getString() : "NONE";
+        }
+
         @Override
         public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
             this.renderBackground(graphics, mouseX, mouseY, partialTick);
             int panelWidth = 310;
-            int panelHeight = 183 + Bind.values().length * 25 + 34;
+            int panelHeight = 208 + Bind.values().length * 25 + 34;
             int left = (this.width - panelWidth) / 2;
             int top = (this.height - panelHeight) / 2;
             graphics.fill(left, top, left + panelWidth, top + panelHeight, 0xF0181818);
@@ -725,46 +760,6 @@ public class ExampleMod implements ClientModInitializer {
                 return true;
             }
             return super.keyPressed(event);
-        }
-
-        @Override
-        public void onClose() {
-            saveConfig();
-            Minecraft.getInstance().setScreen(null);
-        }
-
-        @Override
-        public boolean isPauseScreen() {
-            return false;
-        }
-
-        private static String swapModeName() {
-            return switch (swapMode) {
-                case TALISMAN_TO_SPHERE -> "Талисман ↔ Сфера";
-                case TALISMAN_TO_TALISMAN -> "Талисман ↔ Талисман";
-                case SPHERE_TO_SPHERE -> "Сфера ↔ Сфера";
-            };
-        }
-
-        private static String airModeName() {
-            return switch (airMode) {
-                case MATRIX -> "Matrix";
-                case SNAP -> "Snap";
-                case MATRIX_SNAP -> "Matrix + Snap";
-                case LOCK_HIT -> "Lock + Hit";
-            };
-        }
-
-        private static String triggerModeName() {
-            return switch (triggerMode) {
-                case CRITS_ONLY -> "Crits Only";
-                case SMART_CRITS -> "Smart Crits";
-                case ANY_READY -> "Any Ready";
-            };
-        }
-
-        private static String keyName(Bind bind) {
-            return bind.mapping == null ? "—" : bind.mapping.getTranslatedKeyMessage().getString();
         }
     }
 }
