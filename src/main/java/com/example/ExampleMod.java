@@ -11,6 +11,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -350,7 +351,7 @@ public class ExampleMod implements ClientModInitializer {
 
             Player player = client.player;
 
-            if (autoRespawnEnabled && player.isDeadOrReqSpawn()) {
+            if (autoRespawnEnabled && player.isDeadOrDying()) {
                 player.respawn();
             }
 
@@ -1042,7 +1043,6 @@ public class ExampleMod implements ClientModInitializer {
                 }
             }
 
-            // Search bar
             int sw = 200;
             int sx = (this.width - sw) / 2;
             int sy = this.height - 34;
@@ -1051,7 +1051,6 @@ public class ExampleMod implements ClientModInitializer {
             String shown = searchQuery.isEmpty() ? "Search..." : searchQuery + (searchFocused ? "_" : "");
             g.drawString(this.font, shown, sx + 8, sy + 6, searchQuery.isEmpty() ? 0xFF8C96AD : 0xFFFFFFFF, false);
 
-            // Description box
             if (!hoveredDesc.isEmpty()) {
                 int dw = this.font.width(hoveredDesc) + 16;
                 g.fill(12, this.height - 34, 12 + dw, this.height - 14, 0xE6141824);
@@ -1063,7 +1062,11 @@ public class ExampleMod implements ClientModInitializer {
         }
 
         @Override
-        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+            double mouseX = event.x();
+            double mouseY = event.y();
+            int button = event.button();
+
             int sw = 200;
             int sx = (this.width - sw) / 2;
             int sy = this.height - 34;
@@ -1119,23 +1122,23 @@ public class ExampleMod implements ClientModInitializer {
                     }
                 }
             }
-            return super.mouseClicked(mouseX, mouseY, button);
+            return super.mouseClicked(event, doubleClick);
         }
 
         @Override
-        public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
             if (activeSlider != null && activeSlider.sliderSetter != null) {
-                double norm = Mth.clamp((mouseX - activeSliderX) / activeSliderW, 0.0, 1.0);
+                double norm = Mth.clamp((event.x() - activeSliderX) / activeSliderW, 0.0, 1.0);
                 activeSlider.sliderSetter.accept(norm);
                 return true;
             }
-            return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+            return super.mouseDragged(event, dragX, dragY);
         }
 
         @Override
-        public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        public boolean mouseReleased(MouseButtonEvent event) {
             activeSlider = null;
-            return super.mouseReleased(mouseX, mouseY, button);
+            return super.mouseReleased(event);
         }
 
         @Override
