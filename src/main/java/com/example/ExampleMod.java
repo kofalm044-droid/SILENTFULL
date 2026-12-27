@@ -12,9 +12,11 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
@@ -352,7 +354,12 @@ public class ExampleMod implements ClientModInitializer {
             Player player = client.player;
 
             if (autoRespawnEnabled && player.isDeadOrDying()) {
-                player.respawn();
+                if (player instanceof LocalPlayer localPlayer) {
+                    localPlayer.respawn();
+                } else if (client.getConnection() != null) {
+                    client.getConnection().send(new ServerboundClientCommandPacket(
+                            ServerboundClientCommandPacket.Action.PERFORM_RESPAWN));
+                }
             }
 
             if (autoSprintEnabled && sprintBlockTicks <= 0 && !player.isShiftKeyDown()
