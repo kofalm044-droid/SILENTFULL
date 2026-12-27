@@ -14,6 +14,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
@@ -87,6 +88,11 @@ public class ExampleMod implements ClientModInitializer {
     private static boolean triggerHitThisFall;
     private static boolean pearlReturnSlot = true;
 
+    private static String toastMessage = "";
+    private static boolean toastPositive = true;
+    private static int toastTicks;
+    private static final int TOAST_MAX_TICKS = 45;
+
     private static final double MIN_RANGE = 2.40;
     private static final double MAX_RANGE = 4.50;
     private static double combatRange = 3.25;
@@ -99,15 +105,15 @@ public class ExampleMod implements ClientModInitializer {
         loadConfig();
 
         menuKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
-                "key.silenthud.open_menu", InputConstants.Type.KEYSYM,
+                "key.nofire.open_menu", InputConstants.Type.KEYSYM,
                 GLFW.GLFW_KEY_RIGHT_SHIFT, KeyMapping.Category.MISC));
         menuKeyAlt = KeyBindingHelper.registerKeyBinding(new KeyMapping(
-                "key.silenthud.open_menu_p", InputConstants.Type.KEYSYM,
+                "key.nofire.open_menu_p", InputConstants.Type.KEYSYM,
                 GLFW.GLFW_KEY_P, KeyMapping.Category.MISC));
 
         for (Bind bind : Bind.values()) {
             KeyMapping key = KeyBindingHelper.registerKeyBinding(new KeyMapping(
-                    "key.silenthud." + bind.name().toLowerCase(Locale.ROOT),
+                    "key.nofire." + bind.name().toLowerCase(Locale.ROOT),
                     InputConstants.Type.KEYSYM,
                     bind.defaultKey,
                     KeyMapping.Category.MISC));
@@ -116,6 +122,7 @@ public class ExampleMod implements ClientModInitializer {
         }
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (toastTicks > 0) toastTicks--;
             if (actionPauseTicks > 0) actionPauseTicks--;
             if (rotAttackDelayTicks > 0) rotAttackDelayTicks--;
 
@@ -142,11 +149,11 @@ public class ExampleMod implements ClientModInitializer {
                     triggerBotEnabled = false;
                     resetAirHelper();
                     resetTriggerBot();
-                    action(client, "Мод скрыт (PgUp — вернуть)");
+                    notifyToast(client, "Мод скрыт (PgUp)", false);
                 } else {
                     airHelperEnabled = savedAirHelper;
                     triggerBotEnabled = savedTriggerBot;
-                    action(client, "Мод восстановлен");
+                    notifyToast(client, "Мод восстановлен", true);
                 }
             }
             if (panicHidden) return;
@@ -155,13 +162,13 @@ public class ExampleMod implements ClientModInitializer {
                 airHelperEnabled = !airHelperEnabled;
                 resetAirHelper();
                 saveConfig();
-                action(client, "Air Helper: " + (airHelperEnabled ? "ON" : "OFF") + " [" + BindScreen.airModeName() + "]");
+                notifyToast(client, "Air Helper: " + (airHelperEnabled ? "ON" : "OFF") + " [" + BindScreen.airModeName() + "]", airHelperEnabled);
             }
             if (pressed(client, Bind.TRIGGER_BOT)) {
                 triggerBotEnabled = !triggerBotEnabled;
                 resetTriggerBot();
                 saveConfig();
-                action(client, "TriggerBot: " + (triggerBotEnabled ? "ON" : "OFF") + " [" + BindScreen.triggerModeName() + "]");
+                notifyToast(client, "TriggerBot: " + (triggerBotEnabled ? "ON" : "OFF") + " [" + BindScreen.triggerModeName() + "]", triggerBotEnabled);
             }
             if (pressed(client, Bind.AUTO_SWAP)) {
                 actionPauseTicks = 4;
@@ -220,7 +227,49 @@ public class ExampleMod implements ClientModInitializer {
     }
 
     private static void action(Minecraft client, String message) {
-        if (client.player != null) client.player.displayClientMessage(Component.literal(message), true);
+        notifyToast(client, message, true);
+    }
+
+    private static void notifyToast(Minecraft client, String message, boolean positive) {
+        toastMessage = message;
+        toastPositive = positive;
+        toastTicks = TOAST_MAX_TICKS;
+        if (client.player != null) {
+            client.player.displayClientMessage(Component.literal(message), true);
+            float pitch = positive ? 1.35F : 0.85F;
+            client.player.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, 0.35F, pitch);
+        }
+    }
+
+    private static void renderCelestialToast(GuiGraphics graphics, net.minecraft.client.gui.Font font, int x, int y) {
+        if (toastTicks <= 0 || toastMessage.isEmpty()) return;
+
+        float progress = (TOAST_MAX_TICKS - toastTicks) / (float) TOAST_MAX_TICKS;
+        float alpha = progress < 0.15F
+                ? progress / 0.15F
+                : (toastTicks < 10 ? toastTicks / 10.0F : 1.0F);
+        alpha = Mth.clamp(alpha, 0.0F, 1.0F);
+        int a = (int) (alpha * 255.0F);
+        if (a <= 10) return;
+
+        String bell = "🔔 ";
+        int textWidth = font.width(bell + toastMessage);
+        int boxW = textWidth + 24;
+        int boxH = 22;
+
+        int slideOffset = (int) ((1.0F - alpha) * -14.0F);
+        int bx = x + slideOffset;
+        int by = y;
+
+        int bg = ((int) (alpha * 215.0F) << 24) | 0x2B2326;
+        int border = ((int) (alpha * 180.0F) << 24) | (toastPositive ? 0xA88BFA : 0x8A6A7A);
+        int iconColor = (a << 24) | (toastPositive ? 0xB794F4 : 0xD18B9C);
+        int textColor = (a << 24) | 0xECE8EE;
+
+        graphics.fill(bx, by, bx + boxW, by + boxH, bg);
+        graphics.fill(bx, by, bx + 3, by + boxH, border);
+        graphics.drawString(font, "🔔", bx + 8, by + 7, iconColor, false);
+        graphics.drawString(font, toastMessage, bx + 24, by + 7, textColor, false);
     }
 
     private static void resetAirHelper() {
@@ -524,7 +573,7 @@ public class ExampleMod implements ClientModInitializer {
     }
 
     private static Path configPath() {
-        return FabricLoader.getInstance().getConfigDir().resolve("silenthud.json");
+        return FabricLoader.getInstance().getConfigDir().resolve("nofire.json");
     }
 
     private static void loadConfig() {
@@ -775,6 +824,7 @@ public class ExampleMod implements ClientModInitializer {
                     ? "Нажми на клавишу справа, чтобы изменить бинт"
                     : "Нажми новую клавишу (ESC — отмена)", this.width / 2, top + panelHeight - 43, 0xFFB8B8B8);
             super.render(graphics, mouseX, mouseY, partialTick);
+            renderCelestialToast(graphics, this.font, 12, 12);
         }
 
         @Override
